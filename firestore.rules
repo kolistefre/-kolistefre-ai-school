@@ -1,0 +1,1702 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email is string;
+    }
+
+    function isMasterAdmin() {
+      return isVerifiedUser() &&
+             request.auth.token.email.lower() == 'kolistefre54@gmail.com';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidStudentProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.examGoal in ['IIT_JEE', 'NEET', 'UPSC', 'BOARDS_10', 'BOARDS_12'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBatchEnrollment(data, userId, batchId) {
+      return data.userId is string && data.userId == userId &&
+             data.batchId is string && data.batchId == batchId && data.batchId.size() <= 64 &&
+             data.batchTitle is string && data.batchTitle.size() >= 1 && data.batchTitle.size() <= 120 &&
+             data.examCategory is string && data.examCategory.size() >= 1 && data.examCategory.size() <= 32 &&
+             data.status in ['ACTIVE', 'COMPLETED'] &&
+             (!('rollNumber' in data) || (data.rollNumber is string && data.rollNumber.size() <= 40)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLectureProgress(data, userId, lectureId) {
+      return data.userId is string && data.userId == userId &&
+             data.lectureId is string && data.lectureId == lectureId && data.lectureId.size() <= 64 &&
+             data.batchId is string && data.batchId.size() >= 1 && data.batchId.size() <= 64 &&
+             data.completed is bool &&
+             data.bookmarked is bool &&
+             data.watchedSeconds is int && data.watchedSeconds >= 0 && data.watchedSeconds <= 36000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidQuizAttempt(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.quizId is string && data.quizId.size() >= 1 && data.quizId.size() <= 64 &&
+             data.quizTitle is string && data.quizTitle.size() >= 1 && data.quizTitle.size() <= 120 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 40 &&
+             data.score is int && data.score >= -100 && data.score <= 400 &&
+             data.maxScore is int && data.maxScore >= 1 && data.maxScore <= 400 &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 100 &&
+             data.correctCount <= data.totalQuestions &&
+             data.timeSpentSeconds is int && data.timeSpentSeconds >= 0 && data.timeSpentSeconds <= 7200 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStudyNote(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 2000 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 40 &&
+             data.resolved is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRoleGrant(data) {
+      return data.email is string &&
+             data.email.size() >= 5 && data.email.size() <= 160 &&
+             data.email == data.email.lower() &&
+             data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.subjectOrDept is string && data.subjectOrDept.size() >= 1 && data.subjectOrDept.size() <= 80 &&
+             data.role in ['TEACHER', 'STAFF', 'TEACHER_AND_STAFF', 'BATCH_MANAGER', 'STUDENT_DATA_VIEWER', 'INACTIVE'] &&
+             data.grantedByUid is string && data.grantedByUid == request.auth.uid &&
+             data.grantedByUid.size() >= 1 && data.grantedByUid.size() <= 128 &&
+             (!('grantedByEmail' in data) || (data.grantedByEmail is string && data.grantedByEmail.size() <= 160)) &&
+             (!('managedBatchId' in data) || (data.managedBatchId is string && data.managedBatchId.size() <= 64)) &&
+             (!('managedBatchTitle' in data) || (data.managedBatchTitle is string && data.managedBatchTitle.size() <= 120)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isActiveBatchManager() {
+      return isVerifiedUser() &&
+             exists(/databases/$(database)/documents/batchManagerEmails/$(request.auth.token.email.lower()));
+    }
+
+    function isActiveBatchManagerForBatch(batchId) {
+      return isActiveBatchManager() &&
+             batchId is string && batchId.size() >= 1 && batchId.size() <= 64 &&
+             get(/databases/$(database)/documents/batchManagerEmails/$(request.auth.token.email.lower())).data.managedBatchId == batchId;
+    }
+
+    function isValidBatchManagerEmail(data, emailLower) {
+      return data.email is string && data.email == emailLower &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.managedBatchId is string && data.managedBatchId.size() <= 64 &&
+             data.managedBatchTitle is string && data.managedBatchTitle.size() <= 120 &&
+             data.syncedByUid is string && data.syncedByUid == request.auth.uid &&
+             data.syncedByUid.size() >= 1 && data.syncedByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStudentRecordCore(data, studentUid) {
+      return data.userId is string && data.userId == studentUid &&
+             data.email is string && data.email.size() <= 160 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.phoneNumber is string && data.phoneNumber.size() <= 24 &&
+             data.address is string && data.address.size() <= 240 &&
+             data.examGoal in ['IIT_JEE', 'NEET', 'UPSC', 'BOARDS_10', 'BOARDS_12'] &&
+             data.enrolledBatches is list && data.enrolledBatches.size() <= 10 &&
+             (data.enrolledBatches.size() == 0 || (data.enrolledBatches[0] is string && data.enrolledBatches[0].size() <= 120)) &&
+             (!('enrolledBatchIds' in data) || (
+               data.enrolledBatchIds is list && data.enrolledBatchIds.size() <= 10 &&
+               (data.enrolledBatchIds.size() == 0 || (data.enrolledBatchIds[0] is string && data.enrolledBatchIds[0].size() <= 64))
+             )) &&
+             (!('batchRollNumbers' in data) || (
+               data.batchRollNumbers is list && data.batchRollNumbers.size() <= 10 &&
+               (data.batchRollNumbers.size() == 0 || (data.batchRollNumbers[0] is string && data.batchRollNumbers[0].size() <= 180))
+             )) &&
+             data.enrolledBatchCount is int && data.enrolledBatchCount >= 0 && data.enrolledBatchCount <= 20 &&
+             data.completedLectures is int && data.completedLectures >= 0 && data.completedLectures <= 10000 &&
+             data.totalWatchSeconds is int && data.totalWatchSeconds >= 0 && data.totalWatchSeconds <= 10000000 &&
+             data.testsAttempted is int && data.testsAttempted >= 0 && data.testsAttempted <= 10000 &&
+             data.latestTestTitle is string && data.latestTestTitle.size() <= 120 &&
+             data.latestTestScore is string && data.latestTestScore.size() <= 60 &&
+             data.totalCorrectAnswers is int && data.totalCorrectAnswers >= 0 && data.totalCorrectAnswers <= 1000000 &&
+             data.totalQuestionsAttempted is int && data.totalQuestionsAttempted >= 0 && data.totalQuestionsAttempted <= 1000000 &&
+             data.totalStudyNotes is int && data.totalStudyNotes >= 0 && data.totalStudyNotes <= 10000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStaffStudentRecord(data, studentId) {
+      return isValidStudentRecordCore(data, studentId) &&
+             data.authorizedStaffEmails is list && data.authorizedStaffEmails.size() <= 25 &&
+             (data.authorizedStaffEmails.size() == 0 || (data.authorizedStaffEmails[0] is string && data.authorizedStaffEmails[0].size() <= 160)) &&
+             data.syncedByUid is string && data.syncedByUid == request.auth.uid && data.syncedByUid.size() <= 128;
+    }
+
+    function isValidEmailDocId(emailId) {
+      return emailId is string &&
+             emailId.size() >= 5 && emailId.size() <= 160 &&
+             emailId == emailId.lower() &&
+             emailId.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isActiveStaffMember() {
+      return isVerifiedUser() &&
+             exists(/databases/$(database)/documents/staffAccessEmails/$(request.auth.token.email.lower()));
+    }
+
+    function isValidStaffAccessEmail(data, emailLower) {
+      return data.email is string && data.email == emailLower &&
+             data.role in ['STAFF', 'TEACHER_AND_STAFF'] &&
+             (!('managedBatchId' in data) || (data.managedBatchId is string && data.managedBatchId.size() <= 64)) &&
+             data.syncedByUid is string && data.syncedByUid == request.auth.uid &&
+             data.syncedByUid.size() >= 1 && data.syncedByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCourse(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.subtitle is string && data.subtitle.size() <= 600 &&
+             data.examGoalName in ['IIT_JEE', 'NEET', 'UPSC', 'BOARDS_10', 'BOARDS_12'] &&
+             data.startDate is string && data.startDate.size() >= 1 && data.startDate.size() <= 80 &&
+             data.priceTag is string && data.priceTag.size() >= 1 && data.priceTag.size() <= 40 &&
+             data.originalPriceTag is string && data.originalPriceTag.size() <= 40 &&
+             data.subjectsCsv is string && data.subjectsCsv.size() >= 1 && data.subjectsCsv.size() <= 200 &&
+             data.facultyName is string && data.facultyName.size() >= 1 && data.facultyName.size() <= 80 &&
+             data.facultySubject is string && data.facultySubject.size() >= 1 && data.facultySubject.size() <= 60 &&
+             data.coverImageUri is string && data.coverImageUri.size() <= 250000 &&
+             data.isTrending is bool &&
+             data.tagLabel is string && data.tagLabel.size() >= 1 && data.tagLabel.size() <= 32 &&
+             (!('batchManagerName' in data) || (data.batchManagerName is string && data.batchManagerName.size() <= 80)) &&
+             (!('batchManagerEmail' in data) || (data.batchManagerEmail is string && data.batchManagerEmail.size() <= 160)) &&
+             data.createdByRole in ['Admin', 'Staff'] &&
+             data.createdByUid is string && data.createdByUid == request.auth.uid &&
+             data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdByEmail is string && data.createdByEmail.size() <= 160 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /staffAccessEmails/{emailLower} {
+      allow get: if isValidEmailDocId(emailLower) && (
+        isMasterAdmin() ||
+        (isVerifiedUser() && request.auth.token.email.lower() == emailLower)
+      );
+
+      allow list: if isMasterAdmin();
+
+      allow create: if isValidEmailDocId(emailLower) &&
+                       incoming().keys().hasAll(['email', 'role', 'syncedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['email', 'role', 'managedBatchId', 'syncedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidStaffAccessEmail(incoming(), emailLower) && (
+                         isMasterAdmin() ||
+                         ('managedBatchId' in incoming() && isActiveBatchManagerForBatch(incoming().managedBatchId))
+                       );
+
+      allow update: if isValidEmailDocId(emailLower) &&
+                       isValidStaffAccessEmail(incoming(), emailLower) &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isMasterAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['role', 'managedBatchId', 'syncedByUid', 'updatedAt'])
+                         ) ||
+                         (
+                           'managedBatchId' in existing() &&
+                           isActiveBatchManagerForBatch(existing().managedBatchId) &&
+                           incoming().managedBatchId == existing().managedBatchId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['role', 'syncedByUid', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isValidEmailDocId(emailLower) && (
+        isMasterAdmin() ||
+        (resource != null && 'managedBatchId' in resource.data && isActiveBatchManagerForBatch(resource.data.managedBatchId))
+      );
+    }
+
+    match /batchManagerEmails/{emailLower} {
+      allow get: if isValidEmailDocId(emailLower) && (
+        isMasterAdmin() ||
+        (isVerifiedUser() && request.auth.token.email.lower() == emailLower)
+      );
+
+      allow list: if isMasterAdmin();
+
+      allow create: if isMasterAdmin() &&
+                       isValidEmailDocId(emailLower) &&
+                       incoming().keys().hasAll(['email', 'name', 'managedBatchId', 'managedBatchTitle', 'syncedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['email', 'name', 'managedBatchId', 'managedBatchTitle', 'syncedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidBatchManagerEmail(incoming(), emailLower);
+
+      allow update: if isMasterAdmin() &&
+                       isValidEmailDocId(emailLower) &&
+                       isValidBatchManagerEmail(incoming(), emailLower) &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'managedBatchId', 'managedBatchTitle', 'syncedByUid', 'updatedAt']);
+
+      allow delete: if isMasterAdmin() && isValidEmailDocId(emailLower);
+    }
+
+    match /courses/{courseId} {
+      allow get: if isSignedIn() && isValidId(courseId);
+      allow list: if isSignedIn();
+
+      allow create: if isValidId(courseId) &&
+                       (isMasterAdmin() || isActiveStaffMember()) &&
+                       incoming().keys().hasAll([
+                         'title', 'subtitle', 'examGoalName', 'startDate', 'priceTag', 'originalPriceTag',
+                         'subjectsCsv', 'facultyName', 'facultySubject', 'coverImageUri', 'isTrending', 'tagLabel',
+                         'batchManagerName', 'batchManagerEmail',
+                         'createdByRole', 'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'subtitle', 'examGoalName', 'startDate', 'priceTag', 'originalPriceTag',
+                         'subjectsCsv', 'facultyName', 'facultySubject', 'coverImageUri', 'isTrending', 'tagLabel',
+                         'batchManagerName', 'batchManagerEmail',
+                         'createdByRole', 'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().batchManagerName.size() >= 1 &&
+                       isValidEmailDocId(incoming().batchManagerEmail) &&
+                       isValidCourse(incoming());
+
+      allow update: if isValidId(courseId) &&
+                       (isMasterAdmin() || isActiveStaffMember()) &&
+                       isValidCourse(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'subtitle', 'examGoalName', 'startDate', 'priceTag', 'originalPriceTag',
+                         'subjectsCsv', 'facultyName', 'facultySubject', 'coverImageUri', 'isTrending', 'tagLabel',
+                         'batchManagerName', 'batchManagerEmail',
+                         'createdByRole', 'createdByUid', 'createdByEmail', 'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(courseId) && (isMasterAdmin() || isActiveStaffMember());
+    }
+
+    function isValidHelplineConfig(data) {
+      return data.phoneNumber is string && data.phoneNumber.size() <= 24 &&
+             data.supportHours is string && data.supportHours.size() <= 80 &&
+             data.supportNote is string && data.supportNote.size() <= 160 &&
+             data.updatedByUid is string && data.updatedByUid == request.auth.uid &&
+             data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             data.updatedByEmail is string && data.updatedByEmail.size() <= 160 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGatewayConfig(data) {
+      return data.publicKeyId is string &&
+             data.publicKeyId.size() >= 6 &&
+             data.publicKeyId.size() <= 80 &&
+             !data.publicKeyId.lower().matches('.*secret.*') &&
+             data.backendBaseUrl is string &&
+             data.backendBaseUrl.size() <= 240 &&
+             (data.backendBaseUrl == '' || data.backendBaseUrl.matches('^https://.*')) &&
+             data.serverSecretNote is string && data.serverSecretNote.size() <= 160 &&
+             data.updatedByUid is string && data.updatedByUid == request.auth.uid &&
+             data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             data.updatedByEmail is string && data.updatedByEmail.size() <= 160 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSupportTicketCore(data) {
+      return data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             data.studentEmail is string && data.studentEmail.size() <= 160 &&
+             data.studentPhone is string && data.studentPhone.size() <= 24 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 1500 &&
+             data.status in ['OPEN', 'REPLIED', 'RESOLVED'] &&
+             data.replyText is string && data.replyText.size() <= 1500 &&
+             data.repliedByName is string && data.repliedByName.size() <= 80 &&
+             data.repliedByRole is string && data.repliedByRole.size() <= 32 &&
+             data.repliedByEmail is string && data.repliedByEmail.size() <= 160 &&
+             (!('chatMessages' in data) || (
+               data.chatMessages is list &&
+               data.chatMessages.size() <= 50 &&
+               (data.chatMessages.size() == 0 || (data.chatMessages[0] is string && data.chatMessages[0].size() <= 600))
+             )) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStaffSupportTicket(data) {
+      return isValidSupportTicketCore(data) &&
+             data.authorizedStaffEmails is list && data.authorizedStaffEmails.size() <= 25 &&
+             (data.authorizedStaffEmails.size() == 0 || (data.authorizedStaffEmails[0] is string && data.authorizedStaffEmails[0].size() <= 160)) &&
+             data.syncedByUid is string && data.syncedByUid.size() >= 1 && data.syncedByUid.size() <= 128;
+    }
+
+    function isActiveTeacherMember() {
+      return isVerifiedUser() &&
+             exists(/databases/$(database)/documents/teacherAccessEmails/$(request.auth.token.email.lower()));
+    }
+
+    function isValidTeacherAccessEmail(data, emailLower) {
+      return data.email is string && data.email == emailLower &&
+             data.role in ['TEACHER', 'TEACHER_AND_STAFF'] &&
+             (!('managedBatchId' in data) || (data.managedBatchId is string && data.managedBatchId.size() <= 64)) &&
+             data.syncedByUid is string && data.syncedByUid == request.auth.uid &&
+             data.syncedByUid.size() >= 1 && data.syncedByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBatchTeamAssignment(data) {
+      return data.batchId is string && data.batchId.size() >= 1 && data.batchId.size() <= 64 &&
+             data.batchTitle is string && data.batchTitle.size() >= 1 && data.batchTitle.size() <= 120 &&
+             data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 128 &&
+             data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80 &&
+             isValidEmailDocId(data.memberEmail) &&
+             data.memberRole in ['TEACHER', 'STAFF', 'TEACHER_AND_STAFF', 'STUDENT_DATA_VIEWER'] &&
+             data.assignedSubject is string && data.assignedSubject.size() >= 1 && data.assignedSubject.size() <= 80 &&
+             isValidEmailDocId(data.managerEmail) &&
+             data.updatedByUid is string && data.updatedByUid == request.auth.uid &&
+             data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBatchNotification(data) {
+      return data.batchId is string && data.batchId.size() >= 1 && data.batchId.size() <= 64 &&
+             data.batchTitle is string && data.batchTitle.size() >= 1 && data.batchTitle.size() <= 120 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 1000 &&
+             data.category in ['CLASS_UPDATE', 'TEST_ALERT', 'SCHEDULE_CHANGE', 'ANNOUNCEMENT'] &&
+             data.senderUid is string && data.senderUid == request.auth.uid &&
+             data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             data.senderEmail is string && data.senderEmail.size() <= 160 &&
+             data.senderRole in ['Batch Manager', 'Master Admin'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCustomQuiz(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.examGoalName in ['IIT_JEE', 'NEET', 'UPSC', 'BOARDS_10', 'BOARDS_12'] &&
+             data.durationMinutes is int && data.durationMinutes >= 2 && data.durationMinutes <= 180 &&
+             data.marksPerCorrect is int && data.marksPerCorrect >= 1 && data.marksPerCorrect <= 10 &&
+             data.negativeMark is int && data.negativeMark >= 0 && data.negativeMark <= 5 &&
+             data.difficulty is string && data.difficulty.size() >= 1 && data.difficulty.size() <= 40 &&
+             data.createdByRole is string && data.createdByRole.size() >= 1 && data.createdByRole.size() <= 80 &&
+             data.universal is bool &&
+             data.targetBatchId is string && data.targetBatchId.size() <= 64 &&
+             data.targetBatchTitle is string && data.targetBatchTitle.size() <= 120 &&
+             ((data.universal == true && (isMasterAdmin() || isActiveStaffMember())) ||
+              (data.universal == false && data.targetBatchId.size() >= 1)) &&
+             data.questionsJson is string && data.questionsJson.size() >= 2 && data.questionsJson.size() <= 100000 &&
+             data.createdByUid is string && data.createdByUid == request.auth.uid &&
+             data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdByEmail is string && data.createdByEmail.size() <= 160 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCoupon(data) {
+      return data.code is string && data.code.size() >= 2 && data.code.size() <= 24 &&
+             data.code == data.code.upper() &&
+             data.code.matches('^[A-Z0-9_\\-]+$') &&
+             data.discountType in ['PERCENT', 'FLAT_INR'] &&
+             data.discountValue is int && data.discountValue >= 1 &&
+             ((data.discountType == 'PERCENT' && data.discountValue <= 100) ||
+              (data.discountType == 'FLAT_INR' && data.discountValue <= 100000)) &&
+             data.targetBatchId is string && data.targetBatchId.size() >= 1 && data.targetBatchId.size() <= 64 &&
+             data.targetBatchTitle is string && data.targetBatchTitle.size() >= 1 && data.targetBatchTitle.size() <= 120 &&
+             data.active is bool &&
+             data.createdByUid is string && data.createdByUid == request.auth.uid &&
+             data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /teacherAccessEmails/{emailLower} {
+      allow get: if isValidEmailDocId(emailLower) && (
+        isMasterAdmin() ||
+        (isVerifiedUser() && request.auth.token.email.lower() == emailLower)
+      );
+
+      allow list: if isMasterAdmin();
+
+      allow create: if isValidEmailDocId(emailLower) &&
+                       incoming().keys().hasAll(['email', 'role', 'syncedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['email', 'role', 'managedBatchId', 'syncedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidTeacherAccessEmail(incoming(), emailLower) && (
+                         isMasterAdmin() ||
+                         ('managedBatchId' in incoming() && isActiveBatchManagerForBatch(incoming().managedBatchId))
+                       );
+
+      allow update: if isValidEmailDocId(emailLower) &&
+                       isValidTeacherAccessEmail(incoming(), emailLower) &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isMasterAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['role', 'managedBatchId', 'syncedByUid', 'updatedAt'])
+                         ) ||
+                         (
+                           'managedBatchId' in existing() &&
+                           isActiveBatchManagerForBatch(existing().managedBatchId) &&
+                           incoming().managedBatchId == existing().managedBatchId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['role', 'syncedByUid', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isValidEmailDocId(emailLower) && (
+        isMasterAdmin() ||
+        (resource != null && 'managedBatchId' in resource.data && isActiveBatchManagerForBatch(resource.data.managedBatchId))
+      );
+    }
+
+    match /batchTeamAssignments/{assignmentId} {
+      allow get: if isValidId(assignmentId) && (
+        isMasterAdmin() ||
+        (isVerifiedUser() && resource != null && (
+          resource.data.managerEmail == request.auth.token.email.lower() ||
+          resource.data.memberEmail == request.auth.token.email.lower()
+        ))
+      );
+
+      allow list: if isVerifiedUser() && (
+        isMasterAdmin() ||
+        resource.data.managerEmail == request.auth.token.email.lower() ||
+        resource.data.memberEmail == request.auth.token.email.lower()
+      );
+
+      allow create: if isValidId(assignmentId) &&
+                       incoming().keys().hasAll([
+                         'batchId', 'batchTitle', 'memberId', 'memberName', 'memberEmail',
+                         'memberRole', 'assignedSubject', 'managerEmail', 'updatedByUid',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'batchId', 'batchTitle', 'memberId', 'memberName', 'memberEmail',
+                         'memberRole', 'assignedSubject', 'managerEmail', 'updatedByUid',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidBatchTeamAssignment(incoming()) && (
+                         isMasterAdmin() ||
+                         (
+                           isActiveBatchManagerForBatch(incoming().batchId) &&
+                           incoming().managerEmail == request.auth.token.email.lower()
+                         )
+                       );
+
+      allow update: if isValidId(assignmentId) &&
+                       isValidBatchTeamAssignment(incoming()) &&
+                       incoming().batchId == existing().batchId &&
+                       incoming().memberEmail == existing().memberEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isMasterAdmin() ||
+                         (
+                           isActiveBatchManagerForBatch(existing().batchId) &&
+                           incoming().managerEmail == request.auth.token.email.lower()
+                         )
+                       ) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'batchTitle', 'memberId', 'memberName', 'memberRole', 'assignedSubject',
+                         'managerEmail', 'updatedByUid', 'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(assignmentId) && (
+        isMasterAdmin() ||
+        (resource != null && isActiveBatchManagerForBatch(resource.data.batchId))
+      );
+    }
+
+    match /batchNotifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId);
+      allow list: if isSignedIn();
+
+      allow create: if isValidId(notificationId) &&
+                       (isMasterAdmin() || isActiveBatchManagerForBatch(incoming().batchId)) &&
+                       incoming().keys().hasAll([
+                         'batchId', 'batchTitle', 'title', 'message', 'category',
+                         'senderUid', 'senderName', 'senderEmail', 'senderRole',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'batchId', 'batchTitle', 'title', 'message', 'category',
+                         'senderUid', 'senderName', 'senderEmail', 'senderRole',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidBatchNotification(incoming());
+
+      allow update: if isValidId(notificationId) &&
+                       (isMasterAdmin() || isActiveBatchManagerForBatch(existing().batchId)) &&
+                       isValidBatchNotification(incoming()) &&
+                       incoming().batchId == existing().batchId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'batchTitle', 'title', 'message', 'category',
+                         'senderUid', 'senderName', 'senderEmail', 'senderRole', 'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(notificationId) && (
+        isMasterAdmin() ||
+        (resource != null && isActiveBatchManagerForBatch(resource.data.batchId))
+      );
+    }
+
+    match /customQuizzes/{quizId} {
+      allow get: if isSignedIn() && isValidId(quizId);
+      allow list: if isSignedIn();
+
+      allow create: if isValidId(quizId) &&
+                       (isMasterAdmin() || isActiveStaffMember() || isActiveTeacherMember()) &&
+                       incoming().keys().hasAll([
+                         'title', 'subject', 'examGoalName', 'durationMinutes', 'marksPerCorrect', 'negativeMark',
+                         'difficulty', 'createdByRole', 'universal', 'targetBatchId', 'targetBatchTitle',
+                         'questionsJson', 'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'subject', 'examGoalName', 'durationMinutes', 'marksPerCorrect', 'negativeMark',
+                         'difficulty', 'createdByRole', 'universal', 'targetBatchId', 'targetBatchTitle',
+                         'questionsJson', 'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCustomQuiz(incoming());
+
+      allow update: if isValidId(quizId) &&
+                       (isMasterAdmin() || isActiveStaffMember() ||
+                        (isActiveTeacherMember() && existing().createdByUid == request.auth.uid)) &&
+                       isValidCustomQuiz(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'subject', 'examGoalName', 'durationMinutes', 'marksPerCorrect', 'negativeMark',
+                         'difficulty', 'createdByRole', 'universal', 'targetBatchId', 'targetBatchTitle',
+                         'questionsJson', 'createdByUid', 'createdByEmail', 'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(quizId) && (
+        isMasterAdmin() ||
+        isActiveStaffMember() ||
+        (isActiveTeacherMember() && resource != null && resource.data.createdByUid == request.auth.uid)
+      );
+    }
+
+    match /coupons/{couponId} {
+      allow get: if isSignedIn() && isValidId(couponId);
+      allow list: if isSignedIn();
+
+      allow create: if isValidId(couponId) &&
+                       isMasterAdmin() &&
+                       incoming().keys().hasAll([
+                         'code', 'discountType', 'discountValue', 'targetBatchId', 'targetBatchTitle',
+                         'active', 'createdByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'code', 'discountType', 'discountValue', 'targetBatchId', 'targetBatchTitle',
+                         'active', 'createdByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCoupon(incoming());
+
+      allow update: if isValidId(couponId) &&
+                       isMasterAdmin() &&
+                       isValidCoupon(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'code', 'discountType', 'discountValue', 'targetBatchId', 'targetBatchTitle',
+                         'active', 'createdByUid', 'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(couponId) && isMasterAdmin();
+    }
+
+    match /appConfig/{configId} {
+      allow get: if (configId == 'helpline' || configId == 'gateway') && isSignedIn();
+      allow list: if false;
+
+      allow create: if isMasterAdmin() && (
+                       (
+                         configId == 'helpline' &&
+                         incoming().keys().hasAll([
+                           'phoneNumber', 'supportHours', 'supportNote',
+                           'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'phoneNumber', 'supportHours', 'supportNote',
+                           'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidHelplineConfig(incoming())
+                       ) || (
+                         configId == 'gateway' &&
+                         incoming().keys().hasAll([
+                           'publicKeyId', 'backendBaseUrl', 'serverSecretNote',
+                           'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'publicKeyId', 'backendBaseUrl', 'serverSecretNote',
+                           'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidGatewayConfig(incoming())
+                       )
+                     );
+
+      allow update: if isMasterAdmin() && (
+                       (
+                         configId == 'helpline' &&
+                         isValidHelplineConfig(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'phoneNumber', 'supportHours', 'supportNote',
+                           'updatedByUid', 'updatedByEmail', 'updatedAt'
+                         ])
+                       ) || (
+                         configId == 'gateway' &&
+                         isValidGatewayConfig(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'publicKeyId', 'backendBaseUrl', 'serverSecretNote',
+                           'updatedByUid', 'updatedByEmail', 'updatedAt'
+                         ])
+                       )
+                     );
+
+      allow delete: if (configId == 'helpline' || configId == 'gateway') && isMasterAdmin();
+    }
+
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (
+        isMasterAdmin() ||
+        isActiveStaffMember() ||
+        (isSignedIn() && resource != null && resource.data.studentUid == request.auth.uid)
+      );
+
+      allow list: if isMasterAdmin() ||
+                     (isSignedIn() && resource.data.studentUid == request.auth.uid);
+
+      allow create: if isValidId(ticketId) &&
+                       isSignedIn() &&
+                       incoming().keys().hasAll([
+                         'studentUid', 'studentName', 'studentEmail', 'studentPhone', 'category',
+                         'subject', 'message', 'status', 'replyText', 'repliedByName',
+                         'repliedByRole', 'repliedByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'studentUid', 'studentName', 'studentEmail', 'studentPhone', 'category',
+                         'subject', 'message', 'status', 'replyText', 'repliedByName',
+                         'repliedByRole', 'repliedByEmail', 'chatMessages', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().studentUid == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().replyText == '' &&
+                       incoming().repliedByName == '' &&
+                       incoming().repliedByRole == '' &&
+                       incoming().repliedByEmail == '' &&
+                       isValidSupportTicketCore(incoming());
+
+      allow update: if isValidId(ticketId) &&
+                       isValidSupportTicketCore(incoming()) &&
+                       incoming().studentUid == existing().studentUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           (isMasterAdmin() || isActiveStaffMember()) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'replyText', 'repliedByName', 'repliedByRole', 'repliedByEmail', 'status', 'chatMessages', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isSignedIn() &&
+                           existing().studentUid == request.auth.uid &&
+                           incoming().replyText == existing().replyText &&
+                           incoming().repliedByName == existing().repliedByName &&
+                           incoming().repliedByRole == existing().repliedByRole &&
+                           incoming().repliedByEmail == existing().repliedByEmail &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'subject', 'message', 'category', 'status', 'chatMessages', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isValidId(ticketId) && (
+        isMasterAdmin() ||
+        (isSignedIn() && resource != null && resource.data.studentUid == request.auth.uid)
+      );
+    }
+
+    match /staffSupportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (
+        isMasterAdmin() ||
+        (isVerifiedUser() && resource != null && request.auth.token.email.lower() in resource.data.authorizedStaffEmails)
+      );
+
+      allow list: if isMasterAdmin() ||
+                     (isVerifiedUser() && request.auth.token.email.lower() in resource.data.authorizedStaffEmails);
+
+      allow create: if isMasterAdmin() &&
+                       isValidId(ticketId) &&
+                       incoming().keys().hasAll([
+                         'studentUid', 'studentName', 'studentEmail', 'studentPhone', 'category',
+                         'subject', 'message', 'status', 'replyText', 'repliedByName',
+                         'repliedByRole', 'repliedByEmail', 'authorizedStaffEmails', 'syncedByUid',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'studentUid', 'studentName', 'studentEmail', 'studentPhone', 'category',
+                         'subject', 'message', 'status', 'replyText', 'repliedByName',
+                         'repliedByRole', 'repliedByEmail', 'chatMessages', 'authorizedStaffEmails', 'syncedByUid',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().syncedByUid == request.auth.uid &&
+                       isValidStaffSupportTicket(incoming());
+
+      allow update: if isValidId(ticketId) &&
+                       isValidStaffSupportTicket(incoming()) &&
+                       incoming().studentUid == existing().studentUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isMasterAdmin() &&
+                           incoming().syncedByUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'studentName', 'studentEmail', 'studentPhone', 'category',
+                             'subject', 'message', 'status', 'replyText', 'repliedByName',
+                             'repliedByRole', 'repliedByEmail', 'chatMessages', 'authorizedStaffEmails', 'syncedByUid', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isVerifiedUser() &&
+                           request.auth.token.email.lower() in existing().authorizedStaffEmails &&
+                           incoming().authorizedStaffEmails == existing().authorizedStaffEmails &&
+                           incoming().syncedByUid == existing().syncedByUid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'replyText', 'repliedByName', 'repliedByRole', 'repliedByEmail', 'status', 'chatMessages', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isMasterAdmin() && isValidId(ticketId);
+    }
+
+    match /roleGrants/{grantId} {
+      allow get: if isValidId(grantId) && (
+        isMasterAdmin() ||
+        (isVerifiedUser() && resource != null && (
+          resource.data.email == request.auth.token.email.lower() ||
+          resource.data.grantedByEmail == request.auth.token.email.lower()
+        ))
+      );
+
+      allow list: if isVerifiedUser() && (
+        isMasterAdmin() ||
+        resource.data.email == request.auth.token.email.lower() ||
+        resource.data.grantedByEmail == request.auth.token.email.lower()
+      );
+
+      allow create: if isValidId(grantId) &&
+                       incoming().keys().hasAll(['email', 'name', 'subjectOrDept', 'role', 'grantedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'email', 'name', 'subjectOrDept', 'role', 'grantedByUid',
+                         'grantedByEmail', 'managedBatchId', 'managedBatchTitle', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidRoleGrant(incoming()) && (
+                         isMasterAdmin() ||
+                         (
+                           incoming().role in ['TEACHER', 'STAFF', 'TEACHER_AND_STAFF', 'STUDENT_DATA_VIEWER', 'INACTIVE'] &&
+                           'grantedByEmail' in incoming() &&
+                           incoming().grantedByEmail == request.auth.token.email.lower() &&
+                           'managedBatchId' in incoming() &&
+                           isActiveBatchManagerForBatch(incoming().managedBatchId)
+                         )
+                       );
+
+      allow update: if isValidId(grantId) &&
+                       isValidRoleGrant(incoming()) &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isMasterAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'subjectOrDept', 'role', 'grantedByUid',
+                             'grantedByEmail', 'managedBatchId', 'managedBatchTitle', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           existing().role in ['TEACHER', 'STAFF', 'TEACHER_AND_STAFF', 'STUDENT_DATA_VIEWER', 'INACTIVE'] &&
+                           incoming().role in ['TEACHER', 'STAFF', 'TEACHER_AND_STAFF', 'STUDENT_DATA_VIEWER', 'INACTIVE'] &&
+                           'managedBatchId' in existing() &&
+                           isActiveBatchManagerForBatch(existing().managedBatchId) &&
+                           incoming().managedBatchId == existing().managedBatchId &&
+                           'grantedByEmail' in incoming() &&
+                           incoming().grantedByEmail == request.auth.token.email.lower() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'subjectOrDept', 'role', 'grantedByUid',
+                             'grantedByEmail', 'managedBatchTitle', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isValidId(grantId) && (
+        isMasterAdmin() ||
+        (
+          resource != null &&
+          resource.data.role in ['TEACHER', 'STAFF', 'TEACHER_AND_STAFF', 'STUDENT_DATA_VIEWER', 'INACTIVE'] &&
+          'managedBatchId' in resource.data &&
+          isActiveBatchManagerForBatch(resource.data.managedBatchId)
+        )
+      );
+    }
+
+    match /studentRecords/{userId} {
+      allow get: if isValidId(userId) && (isMasterAdmin() || isOwner(userId));
+
+      allow list: if isMasterAdmin() ||
+                     (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'email', 'displayName', 'phoneNumber', 'address', 'examGoal',
+                         'enrolledBatches', 'enrolledBatchCount', 'completedLectures', 'totalWatchSeconds',
+                         'testsAttempted', 'latestTestTitle', 'latestTestScore',
+                         'totalCorrectAnswers', 'totalQuestionsAttempted', 'totalStudyNotes',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'email', 'displayName', 'phoneNumber', 'address', 'examGoal',
+                         'enrolledBatches', 'enrolledBatchIds', 'batchRollNumbers',
+                         'enrolledBatchCount', 'completedLectures', 'totalWatchSeconds',
+                         'testsAttempted', 'latestTestTitle', 'latestTestScore',
+                         'totalCorrectAnswers', 'totalQuestionsAttempted', 'totalStudyNotes',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidStudentRecordCore(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidStudentRecordCore(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'email', 'displayName', 'phoneNumber', 'address', 'examGoal',
+                         'enrolledBatches', 'enrolledBatchIds', 'batchRollNumbers',
+                         'enrolledBatchCount', 'completedLectures', 'totalWatchSeconds',
+                         'testsAttempted', 'latestTestTitle', 'latestTestScore',
+                         'totalCorrectAnswers', 'totalQuestionsAttempted', 'totalStudyNotes',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(userId) && (isMasterAdmin() || isOwner(userId));
+    }
+
+    match /staffStudentRecords/{studentId} {
+      allow get: if isValidId(studentId) && (
+        isMasterAdmin() ||
+        (isVerifiedUser() && resource != null && request.auth.token.email.lower() in resource.data.authorizedStaffEmails)
+      );
+
+      allow list: if isMasterAdmin() ||
+                     (isVerifiedUser() && request.auth.token.email.lower() in resource.data.authorizedStaffEmails);
+
+      allow create: if isMasterAdmin() &&
+                       isValidId(studentId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'email', 'displayName', 'phoneNumber', 'address', 'examGoal',
+                         'enrolledBatches', 'enrolledBatchCount', 'completedLectures', 'totalWatchSeconds',
+                         'testsAttempted', 'latestTestTitle', 'latestTestScore',
+                         'totalCorrectAnswers', 'totalQuestionsAttempted', 'totalStudyNotes',
+                         'authorizedStaffEmails', 'syncedByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'email', 'displayName', 'phoneNumber', 'address', 'examGoal',
+                         'enrolledBatches', 'enrolledBatchIds', 'batchRollNumbers',
+                         'enrolledBatchCount', 'completedLectures', 'totalWatchSeconds',
+                         'testsAttempted', 'latestTestTitle', 'latestTestScore',
+                         'totalCorrectAnswers', 'totalQuestionsAttempted', 'totalStudyNotes',
+                         'authorizedStaffEmails', 'syncedByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidStaffStudentRecord(incoming(), studentId);
+
+      allow update: if isMasterAdmin() &&
+                       isValidId(studentId) &&
+                       isValidStaffStudentRecord(incoming(), studentId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'email', 'displayName', 'phoneNumber', 'address', 'examGoal',
+                         'enrolledBatches', 'enrolledBatchIds', 'batchRollNumbers',
+                         'enrolledBatchCount', 'completedLectures', 'totalWatchSeconds',
+                         'testsAttempted', 'latestTestTitle', 'latestTestScore',
+                         'totalCorrectAnswers', 'totalQuestionsAttempted', 'totalStudyNotes',
+                         'authorizedStaffEmails', 'syncedByUid', 'updatedAt'
+                       ]);
+
+      allow delete: if isMasterAdmin() && isValidId(studentId);
+    }
+
+    function isValidBatchStudentRecord(data, recordId) {
+      return data.batchId is string && data.batchId.size() >= 1 && data.batchId.size() <= 64 &&
+             data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+             recordId == (data.batchId + '__' + data.studentUid) &&
+             data.batchTitle is string && data.batchTitle.size() >= 1 && data.batchTitle.size() <= 120 &&
+             data.email is string && data.email.size() <= 160 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.phoneNumber is string && data.phoneNumber.size() <= 24 &&
+             data.address is string && data.address.size() <= 240 &&
+             data.examGoal in ['IIT_JEE', 'NEET', 'UPSC', 'BOARDS_10', 'BOARDS_12'] &&
+             data.rollNumber is string && data.rollNumber.size() >= 1 && data.rollNumber.size() <= 40 &&
+             data.completedLectures is int && data.completedLectures >= 0 && data.completedLectures <= 10000 &&
+             data.totalWatchSeconds is int && data.totalWatchSeconds >= 0 && data.totalWatchSeconds <= 10000000 &&
+             data.testsAttempted is int && data.testsAttempted >= 0 && data.testsAttempted <= 10000 &&
+             data.latestTestTitle is string && data.latestTestTitle.size() <= 120 &&
+             data.latestTestScore is string && data.latestTestScore.size() <= 60 &&
+             data.totalCorrectAnswers is int && data.totalCorrectAnswers >= 0 && data.totalCorrectAnswers <= 1000000 &&
+             data.totalQuestionsAttempted is int && data.totalQuestionsAttempted >= 0 && data.totalQuestionsAttempted <= 1000000 &&
+             data.totalStudyNotes is int && data.totalStudyNotes >= 0 && data.totalStudyNotes <= 10000 &&
+             data.batchManagerEmail is string && data.batchManagerEmail.size() <= 160 &&
+             data.authorizedViewerEmails is list && data.authorizedViewerEmails.size() <= 30 &&
+             (data.authorizedViewerEmails.size() == 0 || (data.authorizedViewerEmails[0] is string && data.authorizedViewerEmails[0].size() <= 160)) &&
+             data.updatedByUid is string && data.updatedByUid == request.auth.uid && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /batchCounters/{batchId} {
+      allow get: if isSignedIn() && isValidId(batchId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(batchId) &&
+                       incoming().keys().hasAll(['batchId', 'lastRollSeq', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['batchId', 'lastRollSeq', 'updatedAt']) &&
+                       incoming().batchId == batchId &&
+                       incoming().lastRollSeq == 1 &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(batchId) &&
+                       incoming().keys().hasAll(['batchId', 'lastRollSeq', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['batchId', 'lastRollSeq', 'updatedAt']) &&
+                       incoming().batchId == existing().batchId &&
+                       incoming().lastRollSeq is int &&
+                       incoming().lastRollSeq == existing().lastRollSeq + 1 &&
+                       incoming().lastRollSeq <= 10000000 &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow delete: if isMasterAdmin() && isValidId(batchId);
+    }
+
+    match /batchStudentRecords/{recordId} {
+      allow get: if isValidId(recordId) && (
+        isMasterAdmin() ||
+        (isSignedIn() && resource != null && resource.data.studentUid == request.auth.uid) ||
+        (isVerifiedUser() && resource != null && (
+          resource.data.batchManagerEmail == request.auth.token.email.lower() ||
+          request.auth.token.email.lower() in resource.data.authorizedViewerEmails
+        ))
+      );
+
+      allow list: if isMasterAdmin() ||
+                     (isSignedIn() && resource.data.studentUid == request.auth.uid) ||
+                     (isVerifiedUser() && (
+                       resource.data.batchManagerEmail == request.auth.token.email.lower() ||
+                       request.auth.token.email.lower() in resource.data.authorizedViewerEmails
+                     ));
+
+      allow create: if isValidId(recordId) &&
+                       incoming().keys().hasAll([
+                         'batchId', 'batchTitle', 'studentUid', 'email', 'displayName', 'phoneNumber', 'address',
+                         'examGoal', 'rollNumber', 'completedLectures', 'totalWatchSeconds', 'testsAttempted',
+                         'latestTestTitle', 'latestTestScore', 'totalCorrectAnswers', 'totalQuestionsAttempted',
+                         'totalStudyNotes', 'batchManagerEmail', 'authorizedViewerEmails', 'updatedByUid',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'batchId', 'batchTitle', 'studentUid', 'email', 'displayName', 'phoneNumber', 'address',
+                         'examGoal', 'rollNumber', 'completedLectures', 'totalWatchSeconds', 'testsAttempted',
+                         'latestTestTitle', 'latestTestScore', 'totalCorrectAnswers', 'totalQuestionsAttempted',
+                         'totalStudyNotes', 'batchManagerEmail', 'authorizedViewerEmails', 'updatedByUid',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidBatchStudentRecord(incoming(), recordId) && (
+                         isMasterAdmin() ||
+                         (
+                           isOwner(incoming().studentUid) &&
+                           incoming().authorizedViewerEmails.size() <= 1 &&
+                           (incoming().authorizedViewerEmails.size() == 0 || incoming().authorizedViewerEmails[0] == incoming().batchManagerEmail)
+                         ) ||
+                         isActiveBatchManagerForBatch(incoming().batchId)
+                       );
+
+      allow update: if isValidId(recordId) &&
+                       isValidBatchStudentRecord(incoming(), recordId) &&
+                       incoming().batchId == existing().batchId &&
+                       incoming().studentUid == existing().studentUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isMasterAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'batchTitle', 'email', 'displayName', 'phoneNumber', 'address', 'examGoal',
+                             'rollNumber', 'completedLectures', 'totalWatchSeconds', 'testsAttempted',
+                             'latestTestTitle', 'latestTestScore', 'totalCorrectAnswers', 'totalQuestionsAttempted',
+                             'totalStudyNotes', 'batchManagerEmail', 'authorizedViewerEmails', 'updatedByUid', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isOwner(existing().studentUid) &&
+                           incoming().authorizedViewerEmails == existing().authorizedViewerEmails &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'batchTitle', 'email', 'displayName', 'phoneNumber', 'address', 'examGoal',
+                             'rollNumber', 'completedLectures', 'totalWatchSeconds', 'testsAttempted',
+                             'latestTestTitle', 'latestTestScore', 'totalCorrectAnswers', 'totalQuestionsAttempted',
+                             'totalStudyNotes', 'batchManagerEmail', 'updatedByUid', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isActiveBatchManagerForBatch(existing().batchId) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'batchTitle', 'batchManagerEmail', 'authorizedViewerEmails', 'updatedByUid', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isValidId(recordId) && (
+        isMasterAdmin() ||
+        (resource != null && (
+          isOwner(resource.data.studentUid) ||
+          isActiveBatchManagerForBatch(resource.data.batchId)
+        ))
+      );
+    }
+
+    function isStudentBlockedInBatch(batchId) {
+      return isSignedIn() &&
+             batchId is string && batchId.size() >= 1 && batchId.size() <= 64 &&
+             exists(/databases/$(database)/documents/batchStudentRestrictions/$(batchId + '__' + request.auth.uid)) &&
+             get(/databases/$(database)/documents/batchStudentRestrictions/$(batchId + '__' + request.auth.uid)).data.blocked == true;
+    }
+
+    function isValidBatchStudentRestriction(data, docId) {
+      return data.batchId is string && data.batchId.size() >= 1 && data.batchId.size() <= 64 &&
+             docId == (data.batchId + '__' + data.studentUid) &&
+             data.batchTitle is string && data.batchTitle.size() >= 1 && data.batchTitle.size() <= 120 &&
+             data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             data.studentEmail is string && data.studentEmail.size() <= 160 &&
+             data.rollNumber is string && data.rollNumber.size() <= 32 &&
+             data.batchManagerEmail is string &&
+             (data.batchManagerEmail == '' || isValidEmailDocId(data.batchManagerEmail)) &&
+             data.adminApprovedRemoval is bool &&
+             data.adminDirectiveNote is string && data.adminDirectiveNote.size() <= 240 &&
+             data.blocked is bool &&
+             data.blockedByRole in ['', 'Master Admin', 'Batch Manager'] &&
+             data.blockedByEmail is string && data.blockedByEmail.size() <= 160 &&
+             data.updatedByUid is string && data.updatedByUid == request.auth.uid &&
+             data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /batchStudentRestrictions/{restrictionId} {
+      allow get: if isValidId(restrictionId) && (
+        isMasterAdmin() ||
+        (resource != null && (
+          (isSignedIn() && resource.data.studentUid == request.auth.uid) ||
+          (isVerifiedUser() &&
+           resource.data.batchManagerEmail == request.auth.token.email.lower() &&
+           isActiveBatchManagerForBatch(resource.data.batchId))
+        ))
+      );
+
+      allow list: if isMasterAdmin() ||
+                     (isSignedIn() && resource.data.studentUid == request.auth.uid) ||
+                     (isVerifiedUser() && resource.data.batchManagerEmail == request.auth.token.email.lower());
+
+      allow create: if isValidId(restrictionId) &&
+                       isMasterAdmin() &&
+                       incoming().keys().hasAll([
+                         'batchId', 'batchTitle', 'studentUid', 'studentName', 'studentEmail', 'rollNumber',
+                         'batchManagerEmail', 'adminApprovedRemoval', 'adminDirectiveNote', 'blocked',
+                         'blockedByRole', 'blockedByEmail', 'updatedByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'batchId', 'batchTitle', 'studentUid', 'studentName', 'studentEmail', 'rollNumber',
+                         'batchManagerEmail', 'adminApprovedRemoval', 'adminDirectiveNote', 'blocked',
+                         'blockedByRole', 'blockedByEmail', 'updatedByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidBatchStudentRestriction(incoming(), restrictionId);
+
+      allow update: if isValidId(restrictionId) &&
+                       isValidBatchStudentRestriction(incoming(), restrictionId) &&
+                       incoming().batchId == existing().batchId &&
+                       incoming().studentUid == existing().studentUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isMasterAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'batchTitle', 'studentName', 'studentEmail', 'rollNumber', 'batchManagerEmail',
+                             'adminApprovedRemoval', 'adminDirectiveNote', 'blocked',
+                             'blockedByRole', 'blockedByEmail', 'updatedByUid', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isActiveBatchManagerForBatch(existing().batchId) &&
+                           incoming().adminApprovedRemoval == existing().adminApprovedRemoval &&
+                           incoming().adminDirectiveNote == existing().adminDirectiveNote &&
+                           (
+                             incoming().blocked == false ||
+                             (incoming().blocked == true && existing().adminApprovedRemoval == true)
+                           ) &&
+                           incoming().blockedByRole == 'Batch Manager' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'blocked', 'blockedByRole', 'blockedByEmail', 'updatedByUid', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isValidId(restrictionId) && (
+        isMasterAdmin() ||
+        (resource != null && isActiveBatchManagerForBatch(resource.data.batchId))
+      );
+    }
+
+    function isValidLiveSession(data) {
+      return data.batchId is string && data.batchId.size() >= 1 && data.batchId.size() <= 64 &&
+             data.batchTitle is string && data.batchTitle.size() >= 1 && data.batchTitle.size() <= 120 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80 &&
+             data.teacherEmail is string && data.teacherEmail.size() <= 160 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.boardNote is string && data.boardNote.size() <= 1500 &&
+             data.boardFormula is string && data.boardFormula.size() <= 300 &&
+             data.status in ['LIVE', 'ENDED'] &&
+             data.recordingEnabled is bool &&
+             data.recordingPublished is bool &&
+             data.startedAtMillis is int && data.startedAtMillis >= 0 &&
+             data.endedAtMillis is int && data.endedAtMillis >= 0 &&
+             (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 1000)) &&
+             data.updatedByUid is string && data.updatedByUid == request.auth.uid &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /liveSessions/{sessionId} {
+      allow get: if isSignedIn() && isValidId(sessionId);
+      allow list: if isSignedIn();
+
+      allow create: if isValidId(sessionId) &&
+                       (isMasterAdmin() || isActiveTeacherMember()) &&
+                       incoming().keys().hasAll([
+                         'batchId', 'batchTitle', 'teacherId', 'teacherName', 'teacherEmail', 'title', 'subject',
+                         'boardNote', 'boardFormula', 'status', 'recordingEnabled', 'recordingPublished',
+                         'startedAtMillis', 'endedAtMillis', 'updatedByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'batchId', 'batchTitle', 'teacherId', 'teacherName', 'teacherEmail', 'title', 'subject',
+                         'boardNote', 'boardFormula', 'status', 'recordingEnabled', 'recordingPublished',
+                         'startedAtMillis', 'endedAtMillis', 'videoUrl', 'updatedByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLiveSession(incoming());
+
+      allow update: if isValidId(sessionId) &&
+                       (isMasterAdmin() || isActiveTeacherMember()) &&
+                       isValidLiveSession(incoming()) &&
+                       incoming().batchId == existing().batchId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'boardNote', 'boardFormula', 'status', 'recordingEnabled', 'recordingPublished',
+                         'endedAtMillis', 'videoUrl', 'updatedByUid', 'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(sessionId) && (isMasterAdmin() || isActiveTeacherMember());
+    }
+
+    function isValidLiveChatMessage(data) {
+      return data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 128 &&
+             data.batchId is string && data.batchId.size() >= 1 && data.batchId.size() <= 64 &&
+             data.senderUid is string && data.senderUid == request.auth.uid &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             data.senderRole in ['TEACHER', 'STUDENT'] &&
+             (data.senderRole != 'TEACHER' || isMasterAdmin() || isActiveTeacherMember()) &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 800 &&
+             data.doubt is bool &&
+             data.createdAtMillis is int && data.createdAtMillis >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /liveChatMessages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId);
+      allow list: if isSignedIn();
+
+      allow create: if isValidId(messageId) &&
+                       isSignedIn() &&
+                       incoming().keys().hasAll([
+                         'sessionId', 'batchId', 'senderUid', 'senderName', 'senderRole',
+                         'message', 'doubt', 'createdAtMillis', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'sessionId', 'batchId', 'senderUid', 'senderName', 'senderRole',
+                         'message', 'doubt', 'createdAtMillis', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLiveChatMessage(incoming()) &&
+                       !isStudentBlockedInBatch(incoming().batchId);
+
+      allow update: if false;
+      allow delete: if isValidId(messageId) && isMasterAdmin();
+    }
+
+    function isValidLivePoll(data) {
+      return data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 128 &&
+             data.batchId is string && data.batchId.size() >= 1 && data.batchId.size() <= 64 &&
+             data.batchTitle is string && data.batchTitle.size() >= 1 && data.batchTitle.size() <= 120 &&
+             data.question is string && data.question.size() >= 1 && data.question.size() <= 240 &&
+             data.options is list && data.options.size() >= 2 && data.options.size() <= 4 &&
+             data.options[0] is string && data.options[0].size() >= 1 && data.options[0].size() <= 100 &&
+             data.options[1] is string && data.options[1].size() >= 1 && data.options[1].size() <= 100 &&
+             data.correctOptionIndex is int && data.correctOptionIndex >= -1 && data.correctOptionIndex < data.options.size() &&
+             data.active is bool &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdByEmail is string && data.createdByEmail.size() <= 160 &&
+             data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /livePolls/{pollId} {
+      allow get: if isSignedIn() && isValidId(pollId);
+      allow list: if isSignedIn();
+
+      allow create: if isValidId(pollId) &&
+                       (isMasterAdmin() || isActiveTeacherMember()) &&
+                       incoming().keys().hasAll([
+                         'sessionId', 'batchId', 'batchTitle', 'question', 'options', 'correctOptionIndex',
+                         'active', 'createdByUid', 'createdByEmail', 'createdByName', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'sessionId', 'batchId', 'batchTitle', 'question', 'options', 'correctOptionIndex',
+                         'active', 'createdByUid', 'createdByEmail', 'createdByName', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       isValidLivePoll(incoming());
+
+      allow update: if isValidId(pollId) &&
+                       (isMasterAdmin() || isActiveTeacherMember()) &&
+                       isValidLivePoll(incoming()) &&
+                       incoming().sessionId == existing().sessionId &&
+                       incoming().batchId == existing().batchId &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']);
+
+      allow delete: if isValidId(pollId) && (isMasterAdmin() || isActiveTeacherMember());
+    }
+
+    function isValidLivePollVote(data, voteId) {
+      return data.pollId is string && data.pollId.size() >= 1 && data.pollId.size() <= 128 &&
+             data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 128 &&
+             data.batchId is string && data.batchId.size() >= 1 && data.batchId.size() <= 64 &&
+             data.voterUid is string && data.voterUid == request.auth.uid &&
+             voteId == (data.pollId + '__' + request.auth.uid) &&
+             data.voterName is string && data.voterName.size() >= 1 && data.voterName.size() <= 80 &&
+             data.selectedOptionIndex is int && data.selectedOptionIndex >= 0 && data.selectedOptionIndex <= 3 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /livePollVotes/{voteId} {
+      allow get: if isSignedIn() && isValidId(voteId);
+      allow list: if isSignedIn();
+
+      allow create: if isValidId(voteId) &&
+                       isSignedIn() &&
+                       incoming().keys().hasAll([
+                         'pollId', 'sessionId', 'batchId', 'voterUid', 'voterName',
+                         'selectedOptionIndex', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'pollId', 'sessionId', 'batchId', 'voterUid', 'voterName',
+                         'selectedOptionIndex', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLivePollVote(incoming(), voteId) &&
+                       !isStudentBlockedInBatch(incoming().batchId);
+
+      allow update: if false;
+      allow delete: if isValidId(voteId) && (
+        isMasterAdmin() ||
+        (resource != null && isOwner(resource.data.voterUid))
+      );
+    }
+
+    function isValidLiveClassNote(data) {
+      return data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 128 &&
+             data.batchId is string && data.batchId.size() >= 1 && data.batchId.size() <= 64 &&
+             data.batchTitle is string && data.batchTitle.size() >= 1 && data.batchTitle.size() <= 120 &&
+             data.sessionTitle is string && data.sessionTitle.size() >= 1 && data.sessionTitle.size() <= 140 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.noteTitle is string && data.noteTitle.size() >= 1 && data.noteTitle.size() <= 140 &&
+             data.noteContent is string && data.noteContent.size() >= 1 && data.noteContent.size() <= 4000 &&
+             data.keyTakeaways is string && data.keyTakeaways.size() <= 1500 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80 &&
+             data.teacherEmail is string && data.teacherEmail.size() <= 160 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /liveClassNotes/{noteId} {
+      allow get: if isSignedIn() && isValidId(noteId);
+      allow list: if isSignedIn();
+
+      allow create: if isValidId(noteId) &&
+                       (isMasterAdmin() || isActiveTeacherMember()) &&
+                       incoming().keys().hasAll([
+                         'sessionId', 'batchId', 'batchTitle', 'sessionTitle', 'subject', 'noteTitle',
+                         'noteContent', 'keyTakeaways', 'teacherId', 'teacherName', 'teacherEmail',
+                         'createdByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'sessionId', 'batchId', 'batchTitle', 'sessionTitle', 'subject', 'noteTitle',
+                         'noteContent', 'keyTakeaways', 'teacherId', 'teacherName', 'teacherEmail',
+                         'createdByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       isValidLiveClassNote(incoming());
+
+      allow update: if isValidId(noteId) &&
+                       (isMasterAdmin() || (isActiveTeacherMember() && existing().createdByUid == request.auth.uid)) &&
+                       isValidLiveClassNote(incoming()) &&
+                       incoming().sessionId == existing().sessionId &&
+                       incoming().batchId == existing().batchId &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'noteTitle', 'noteContent', 'keyTakeaways', 'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(noteId) && (
+        isMasterAdmin() ||
+        (isActiveTeacherMember() && resource != null && resource.data.createdByUid == request.auth.uid)
+      );
+    }
+
+    function isValidDeletedStudentAccount(data, deletionId) {
+      return data.scope in ['GLOBAL', 'BATCH'] &&
+             data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+             data.studentUid != request.auth.uid &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             data.studentEmail is string && data.studentEmail.size() <= 160 &&
+             data.batchId is string && data.batchId.size() <= 64 &&
+             data.batchTitle is string && data.batchTitle.size() <= 120 &&
+             (
+               (data.scope == 'GLOBAL' && data.batchId == '' && deletionId == ('ALL__' + data.studentUid)) ||
+               (data.scope == 'BATCH' && data.batchId.size() >= 1 && deletionId == (data.batchId + '__' + data.studentUid))
+             ) &&
+             data.deletedByRole in ['Master Admin', 'Batch Manager'] &&
+             data.deletedByEmail is string && data.deletedByEmail.size() <= 160 &&
+             data.reason is string && data.reason.size() <= 240 &&
+             data.updatedByUid is string && data.updatedByUid == request.auth.uid &&
+             data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /deletedStudentAccounts/{deletionId} {
+      allow get: if isValidId(deletionId) && (
+        isMasterAdmin() ||
+        (isSignedIn() && resource != null && resource.data.studentUid == request.auth.uid) ||
+        (isVerifiedUser() && resource != null &&
+          resource.data.scope == 'BATCH' &&
+          isActiveBatchManagerForBatch(resource.data.batchId))
+      );
+
+      allow list: if isMasterAdmin() ||
+                     (isSignedIn() && resource.data.studentUid == request.auth.uid) ||
+                     (isVerifiedUser() &&
+                      resource.data.scope == 'BATCH' &&
+                      resource.data.deletedByEmail == request.auth.token.email.lower());
+
+      allow create: if isValidId(deletionId) &&
+                       incoming().keys().hasAll([
+                         'scope', 'studentUid', 'studentName', 'studentEmail',
+                         'batchId', 'batchTitle', 'deletedByRole', 'deletedByEmail',
+                         'reason', 'updatedByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'scope', 'studentUid', 'studentName', 'studentEmail',
+                         'batchId', 'batchTitle', 'deletedByRole', 'deletedByEmail',
+                         'reason', 'updatedByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidDeletedStudentAccount(incoming(), deletionId) && (
+                         (
+                           isMasterAdmin() &&
+                           incoming().deletedByRole == 'Master Admin' &&
+                           incoming().deletedByEmail == request.auth.token.email.lower()
+                         ) ||
+                         (
+                           incoming().scope == 'BATCH' &&
+                           incoming().deletedByRole == 'Batch Manager' &&
+                           incoming().deletedByEmail == request.auth.token.email.lower() &&
+                           isActiveBatchManagerForBatch(incoming().batchId)
+                         )
+                       );
+
+      allow update: if isValidId(deletionId) &&
+                       isValidDeletedStudentAccount(incoming(), deletionId) &&
+                       incoming().scope == existing().scope &&
+                       incoming().studentUid == existing().studentUid &&
+                       incoming().batchId == existing().batchId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isMasterAdmin() &&
+                           incoming().deletedByRole == 'Master Admin' &&
+                           incoming().deletedByEmail == request.auth.token.email.lower()
+                         ) ||
+                         (
+                           existing().scope == 'BATCH' &&
+                           incoming().deletedByRole == 'Batch Manager' &&
+                           incoming().deletedByEmail == request.auth.token.email.lower() &&
+                           isActiveBatchManagerForBatch(existing().batchId)
+                         )
+                       ) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'studentName', 'studentEmail', 'batchTitle',
+                         'deletedByRole', 'deletedByEmail', 'reason', 'updatedByUid', 'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(deletionId) && (
+        isMasterAdmin() ||
+        (resource != null && isOwner(resource.data.studentUid)) ||
+        (resource != null && resource.data.scope == 'BATCH' && isActiveBatchManagerForBatch(resource.data.batchId))
+      );
+    }
+
+    function isValidArchivedBatch(data, batchId) {
+      return data.batchId is string && data.batchId == batchId &&
+             data.batchId.size() >= 1 && data.batchId.size() <= 64 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.archivedByUid is string && data.archivedByUid == request.auth.uid &&
+             data.archivedByUid.size() >= 1 && data.archivedByUid.size() <= 128 &&
+             data.archivedByEmail is string && data.archivedByEmail.size() <= 160 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /archivedBatches/{batchId} {
+      allow get: if isSignedIn() && isValidId(batchId);
+      allow list: if isSignedIn();
+
+      allow create: if isValidId(batchId) &&
+                       isMasterAdmin() &&
+                       incoming().keys().hasAll([
+                         'batchId', 'title', 'archivedByUid', 'archivedByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'batchId', 'title', 'archivedByUid', 'archivedByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidArchivedBatch(incoming(), batchId);
+
+      allow update: if isValidId(batchId) &&
+                       isMasterAdmin() &&
+                       isValidArchivedBatch(incoming(), batchId) &&
+                       incoming().batchId == existing().batchId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'archivedByUid', 'archivedByEmail', 'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(batchId) && isMasterAdmin();
+    }
+
+    function isValidManagerActivityLog(data) {
+      return data.actionType in ['BLOCK_STUDENT', 'UNBLOCK_STUDENT', 'DELETE_STUDENT'] &&
+             data.actorRole in ['Batch Manager', 'Master Admin'] &&
+             isValidEmailDocId(data.actorEmail) &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+             data.actorUid is string && data.actorUid == request.auth.uid &&
+             data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.batchId is string && data.batchId.size() >= 1 && data.batchId.size() <= 64 &&
+             data.batchTitle is string && data.batchTitle.size() >= 1 && data.batchTitle.size() <= 120 &&
+             data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             data.studentEmail is string && data.studentEmail.size() <= 160 &&
+             data.reason is string && data.reason.size() <= 240 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /managerActivityLogs/{logId} {
+      allow get: if isValidId(logId) && (
+        isMasterAdmin() ||
+        (isVerifiedUser() && resource != null && resource.data.actorEmail == request.auth.token.email.lower())
+      );
+
+      allow list: if isMasterAdmin() ||
+                     (isVerifiedUser() && resource.data.actorEmail == request.auth.token.email.lower());
+
+      allow create: if isValidId(logId) &&
+                       incoming().keys().hasAll([
+                         'actionType', 'actorRole', 'actorEmail', 'actorName', 'actorUid',
+                         'batchId', 'batchTitle', 'studentUid', 'studentName', 'studentEmail',
+                         'reason', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'actionType', 'actorRole', 'actorEmail', 'actorName', 'actorUid',
+                         'batchId', 'batchTitle', 'studentUid', 'studentName', 'studentEmail',
+                         'reason', 'createdAt'
+                       ]) &&
+                       isValidManagerActivityLog(incoming()) && (
+                         (
+                           isMasterAdmin() &&
+                           incoming().actorRole == 'Master Admin' &&
+                           incoming().actorEmail == request.auth.token.email.lower()
+                         ) ||
+                         (
+                           incoming().actorRole == 'Batch Manager' &&
+                           incoming().actorEmail == request.auth.token.email.lower() &&
+                           isActiveBatchManagerForBatch(incoming().batchId)
+                         )
+                       );
+
+      allow update: if false;
+      allow delete: if isValidId(logId) && isMasterAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if (isOwner(userId) || isMasterAdmin()) && isValidId(userId);
+      allow list: if isMasterAdmin();
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'examGoal', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'examGoal', 'createdAt', 'updatedAt']) &&
+                       isValidStudentProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidStudentProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'examGoal', 'updatedAt']);
+
+      allow delete: if (isOwner(userId) || isMasterAdmin()) && isValidId(userId);
+
+      match /enrollments/{batchId} {
+        allow get: if (isOwner(userId) || isMasterAdmin() || isActiveBatchManagerForBatch(batchId)) && isValidId(batchId);
+        allow list: if isOwner(userId) || isMasterAdmin();
+
+        allow create: if isOwner(userId) &&
+                         isValidId(batchId) &&
+                         incoming().keys().hasAll(['userId', 'batchId', 'batchTitle', 'examCategory', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'batchId', 'batchTitle', 'examCategory', 'status', 'rollNumber', 'createdAt', 'updatedAt']) &&
+                         isValidBatchEnrollment(incoming(), userId, batchId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(batchId) &&
+                         isValidBatchEnrollment(incoming(), userId, batchId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().batchId == existing().batchId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rollNumber', 'updatedAt']);
+
+        allow delete: if (isOwner(userId) || isMasterAdmin() || isActiveBatchManagerForBatch(batchId)) && isValidId(batchId);
+      }
+
+      match /lectureProgress/{lectureId} {
+        allow get: if (isOwner(userId) || isMasterAdmin()) && isValidId(lectureId);
+        allow list: if isOwner(userId) || isMasterAdmin();
+
+        allow create: if isOwner(userId) &&
+                         isValidId(lectureId) &&
+                         incoming().keys().hasAll(['userId', 'lectureId', 'batchId', 'completed', 'bookmarked', 'watchedSeconds', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'lectureId', 'batchId', 'completed', 'bookmarked', 'watchedSeconds', 'createdAt', 'updatedAt']) &&
+                         isValidLectureProgress(incoming(), userId, lectureId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(lectureId) &&
+                         isValidLectureProgress(incoming(), userId, lectureId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().lectureId == existing().lectureId &&
+                         incoming().batchId == existing().batchId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'bookmarked', 'watchedSeconds', 'updatedAt']);
+
+        allow delete: if (isOwner(userId) || isMasterAdmin()) && isValidId(lectureId);
+      }
+
+      match /quizAttempts/{attemptId} {
+        allow get: if (isOwner(userId) || isMasterAdmin()) && isValidId(attemptId);
+        allow list: if isOwner(userId) || isMasterAdmin();
+
+        allow create: if isOwner(userId) &&
+                         isValidId(attemptId) &&
+                         incoming().keys().hasAll(['userId', 'quizId', 'quizTitle', 'subject', 'score', 'maxScore', 'correctCount', 'totalQuestions', 'timeSpentSeconds', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'quizId', 'quizTitle', 'subject', 'score', 'maxScore', 'correctCount', 'totalQuestions', 'timeSpentSeconds', 'createdAt', 'updatedAt']) &&
+                         isValidQuizAttempt(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if (isOwner(userId) || isMasterAdmin()) && isValidId(attemptId);
+      }
+
+      match /studyNotes/{noteId} {
+        allow get: if (isOwner(userId) || isMasterAdmin()) && isValidId(noteId);
+        allow list: if isOwner(userId) || isMasterAdmin();
+
+        allow create: if isOwner(userId) &&
+                         isValidId(noteId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'content', 'subject', 'resolved', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'content', 'subject', 'resolved', 'createdAt', 'updatedAt']) &&
+                         isValidStudyNote(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(noteId) &&
+                         isValidStudyNote(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'subject', 'resolved', 'updatedAt']);
+
+        allow delete: if (isOwner(userId) || isMasterAdmin()) && isValidId(noteId);
+      }
+    }
+  }
+}

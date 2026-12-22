@@ -1,0 +1,881 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Authenticated student profile and selected exam preparation goal.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the student." },
+        "displayName": { "type": "string", "description": "Student display name." },
+        "examGoal": {
+          "type": "string",
+          "enum": ["IIT_JEE", "NEET", "UPSC", "BOARDS_10", "BOARDS_12"],
+          "description": "Primary exam goal."
+        },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["userId", "displayName", "examGoal", "createdAt", "updatedAt"]
+    },
+    "BatchEnrollment": {
+      "title": "BatchEnrollment",
+      "description": "A student's enrollment in a Kolistefre AI School study batch.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the student." },
+        "batchId": { "type": "string", "description": "Identifier of the batch." },
+        "batchTitle": { "type": "string", "description": "Display title of the batch." },
+        "examCategory": { "type": "string", "description": "Exam category tag." },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "COMPLETED"],
+          "description": "Enrollment status."
+        },
+        "rollNumber": { "type": "string", "description": "Unique sequential roll number assigned to the student for this batch (e.g. KS-LAK-0001)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when enrolled." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["userId", "batchId", "batchTitle", "examCategory", "status", "createdAt", "updatedAt"]
+    },
+    "LectureProgress": {
+      "title": "LectureProgress",
+      "description": "Completion, bookmark, and watch-time state for a single lecture.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the student." },
+        "lectureId": { "type": "string", "description": "Identifier of the lecture." },
+        "batchId": { "type": "string", "description": "Parent batch identifier." },
+        "completed": { "type": "boolean", "description": "Whether the student marked the lecture completed." },
+        "bookmarked": { "type": "boolean", "description": "Whether the student bookmarked the lecture." },
+        "watchedSeconds": { "type": "integer", "description": "Watched duration in seconds." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["userId", "lectureId", "batchId", "completed", "bookmarked", "watchedSeconds", "createdAt", "updatedAt"]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "A completed DPP or Test Series quiz attempt with score and timing.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the student." },
+        "quizId": { "type": "string", "description": "Identifier of the quiz." },
+        "quizTitle": { "type": "string", "description": "Title of the quiz." },
+        "subject": { "type": "string", "description": "Subject name." },
+        "score": { "type": "integer", "description": "Score achieved." },
+        "maxScore": { "type": "integer", "description": "Maximum possible score." },
+        "correctCount": { "type": "integer", "description": "Number of correct answers." },
+        "totalQuestions": { "type": "integer", "description": "Total questions in quiz." },
+        "timeSpentSeconds": { "type": "integer", "description": "Seconds spent taking the quiz." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when submitted." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["userId", "quizId", "quizTitle", "subject", "score", "maxScore", "correctCount", "totalQuestions", "timeSpentSeconds", "createdAt", "updatedAt"]
+    },
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "Personal study doubt or revision note saved by the student.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the student." },
+        "title": { "type": "string", "description": "Note or doubt headline." },
+        "content": { "type": "string", "description": "Detailed doubt or revision note body." },
+        "subject": { "type": "string", "description": "Subject category." },
+        "resolved": { "type": "boolean", "description": "Whether the doubt has been resolved." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["userId", "title", "content", "subject", "resolved", "createdAt", "updatedAt"]
+    },
+    "RoleGrant": {
+      "title": "RoleGrant",
+      "description": "Master Admin or Batch Manager authorization granting portal login access to a specific verified Google email.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Lowercase authorized Google email address." },
+        "name": { "type": "string", "description": "Display name of the teacher, staff member, or batch manager." },
+        "subjectOrDept": { "type": "string", "description": "Subject or operations department." },
+        "role": {
+          "type": "string",
+          "enum": ["TEACHER", "STAFF", "TEACHER_AND_STAFF", "BATCH_MANAGER", "STUDENT_DATA_VIEWER", "INACTIVE"],
+          "description": "Assigned role access."
+        },
+        "grantedByUid": { "type": "string", "description": "Firebase Auth UID of the Admin or Batch Manager who created/updated the grant." },
+        "grantedByEmail": { "type": "string", "description": "Lowercase verified Google email of the Admin or Batch Manager who created/updated the grant." },
+        "managedBatchId": { "type": "string", "description": "Single assigned batch ID when role is BATCH_MANAGER or scoped by a Batch Manager." },
+        "managedBatchTitle": { "type": "string", "description": "Display title of the single assigned batch." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["email", "name", "subjectOrDept", "role", "grantedByUid", "createdAt", "updatedAt"]
+    },
+    "StudentRecord": {
+      "title": "StudentRecord",
+      "description": "Student contact details, enrolled batches, total watch time, and test performance synced by the student and readable by Master Admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the student." },
+        "email": { "type": "string", "description": "Verified Google email of the student." },
+        "displayName": { "type": "string", "description": "Full name of the student." },
+        "phoneNumber": { "type": "string", "description": "Student phone or WhatsApp number." },
+        "address": { "type": "string", "description": "Student city or postal address." },
+        "examGoal": {
+          "type": "string",
+          "enum": ["IIT_JEE", "NEET", "UPSC", "BOARDS_10", "BOARDS_12"],
+          "description": "Target exam."
+        },
+        "enrolledBatches": {
+          "type": "array",
+          "description": "Titles of active enrolled batches (max 10)."
+        },
+        "enrolledBatchIds": {
+          "type": "array",
+          "description": "IDs of active enrolled batches (max 10)."
+        },
+        "batchRollNumbers": {
+          "type": "array",
+          "description": "Per-batch roll numbers encoded as batchId|batchTitle|rollNumber (max 10)."
+        },
+        "enrolledBatchCount": { "type": "integer", "description": "Number of active enrolled batches." },
+        "completedLectures": { "type": "integer", "description": "Count of completed lectures." },
+        "totalWatchSeconds": { "type": "integer", "description": "Cumulative lecture watch time in seconds." },
+        "testsAttempted": { "type": "integer", "description": "Total tests attempted." },
+        "latestTestTitle": { "type": "string", "description": "Most recent attempted test title." },
+        "latestTestScore": { "type": "string", "description": "Formatted score of the most recent test." },
+        "totalCorrectAnswers": { "type": "integer", "description": "Cumulative correct MCQ answers." },
+        "totalQuestionsAttempted": { "type": "integer", "description": "Cumulative MCQ questions attempted." },
+        "totalStudyNotes": { "type": "integer", "description": "Total study doubts/notes submitted." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": [
+        "userId", "email", "displayName", "phoneNumber", "address", "examGoal",
+        "enrolledBatches", "enrolledBatchIds", "batchRollNumbers",
+        "enrolledBatchCount", "completedLectures", "totalWatchSeconds",
+        "testsAttempted", "latestTestTitle", "latestTestScore",
+        "totalCorrectAnswers", "totalQuestionsAttempted", "totalStudyNotes",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "StaffStudentRecord": {
+      "title": "StaffStudentRecord",
+      "description": "Master Admin-synced student directory entry scoped explicitly to authorized active Staff Google emails.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the student." },
+        "email": { "type": "string", "description": "Verified Google email of the student." },
+        "displayName": { "type": "string", "description": "Full name of the student." },
+        "phoneNumber": { "type": "string", "description": "Student phone or WhatsApp number." },
+        "address": { "type": "string", "description": "Student city or postal address." },
+        "examGoal": {
+          "type": "string",
+          "enum": ["IIT_JEE", "NEET", "UPSC", "BOARDS_10", "BOARDS_12"],
+          "description": "Target exam."
+        },
+        "enrolledBatches": {
+          "type": "array",
+          "description": "Titles of active enrolled batches (max 10)."
+        },
+        "enrolledBatchIds": {
+          "type": "array",
+          "description": "IDs of active enrolled batches (max 10)."
+        },
+        "batchRollNumbers": {
+          "type": "array",
+          "description": "Per-batch roll numbers encoded as batchId|batchTitle|rollNumber (max 10)."
+        },
+        "enrolledBatchCount": { "type": "integer", "description": "Number of active enrolled batches." },
+        "completedLectures": { "type": "integer", "description": "Count of completed lectures." },
+        "totalWatchSeconds": { "type": "integer", "description": "Cumulative lecture watch time in seconds." },
+        "testsAttempted": { "type": "integer", "description": "Total tests attempted." },
+        "latestTestTitle": { "type": "string", "description": "Most recent attempted test title." },
+        "latestTestScore": { "type": "string", "description": "Formatted score of the most recent test." },
+        "totalCorrectAnswers": { "type": "integer", "description": "Cumulative correct MCQ answers." },
+        "totalQuestionsAttempted": { "type": "integer", "description": "Cumulative MCQ questions attempted." },
+        "totalStudyNotes": { "type": "integer", "description": "Total study doubts/notes submitted." },
+        "authorizedStaffEmails": {
+          "type": "array",
+          "description": "Lowercase Google emails of active Staff authorized by Master Admin (max 25)."
+        },
+        "syncedByUid": { "type": "string", "description": "Master Admin UID that synced this record." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": [
+        "userId", "email", "displayName", "phoneNumber", "address", "examGoal",
+        "enrolledBatches", "enrolledBatchIds", "batchRollNumbers",
+        "enrolledBatchCount", "completedLectures", "totalWatchSeconds",
+        "testsAttempted", "latestTestTitle", "latestTestScore",
+        "totalCorrectAnswers", "totalQuestionsAttempted", "totalStudyNotes",
+        "authorizedStaffEmails", "syncedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "StaffAccessEmail": {
+      "title": "StaffAccessEmail",
+      "description": "Lookup document keyed by lowercase verified email of an active Staff or Teacher+Staff member authorized by Master Admin or a Batch Manager.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Lowercase authorized Staff Google email." },
+        "role": {
+          "type": "string",
+          "enum": ["STAFF", "TEACHER_AND_STAFF"],
+          "description": "Active staff role."
+        },
+        "managedBatchId": { "type": "string", "description": "Optional single batch ID when hired by a Batch Manager." },
+        "syncedByUid": { "type": "string", "description": "Admin or Batch Manager UID who synced this lookup entry." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["email", "role", "syncedByUid", "createdAt", "updatedAt"]
+    },
+    "CourseItem": {
+      "title": "CourseItem",
+      "description": "Course/batch listing with cover photo, title, description, price, assigned Batch Manager, and trending flag.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Course display title." },
+        "subtitle": { "type": "string", "description": "Course description shown below the cover photo." },
+        "examGoalName": {
+          "type": "string",
+          "enum": ["IIT_JEE", "NEET", "UPSC", "BOARDS_10", "BOARDS_12"],
+          "description": "Target exam category."
+        },
+        "startDate": { "type": "string", "description": "Schedule or launch label." },
+        "priceTag": { "type": "string", "description": "Selling price label (e.g. ₹2,999 or Free)." },
+        "originalPriceTag": { "type": "string", "description": "Original MRP price label for strike-through display." },
+        "subjectsCsv": { "type": "string", "description": "Comma-separated subjects covered." },
+        "facultyName": { "type": "string", "description": "Lead faculty name." },
+        "facultySubject": { "type": "string", "description": "Lead faculty subject." },
+        "coverImageUri": { "type": "string", "description": "Compressed JPEG data URI or HTTPS URL of the course cover photo." },
+        "isTrending": { "type": "boolean", "description": "Whether Admin or Staff highlighted this course as Trending." },
+        "tagLabel": { "type": "string", "description": "Display badge such as TRENDING, BESTSELLER, or NEW LAUNCH." },
+        "batchManagerName": { "type": "string", "description": "Full name of the single dedicated Batch Manager for this batch." },
+        "batchManagerEmail": { "type": "string", "description": "Verified lowercase Google email of the dedicated Batch Manager for this batch." },
+        "createdByRole": {
+          "type": "string",
+          "enum": ["Admin", "Staff"],
+          "description": "Portal role that published the course."
+        },
+        "createdByUid": { "type": "string", "description": "Firebase Auth UID of the publisher." },
+        "createdByEmail": { "type": "string", "description": "Email of the publisher." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": [
+        "title", "subtitle", "examGoalName", "startDate", "priceTag", "originalPriceTag",
+        "subjectsCsv", "facultyName", "facultySubject", "coverImageUri", "isTrending", "tagLabel",
+        "batchManagerName", "batchManagerEmail",
+        "createdByRole", "createdByUid", "createdByEmail", "createdAt", "updatedAt"
+      ]
+    },
+    "HelplineConfig": {
+      "title": "HelplineConfig",
+      "description": "Official school helpline phone number and support hours set by Master Admin and shown on Student Home.",
+      "type": "object",
+      "properties": {
+        "phoneNumber": { "type": "string", "description": "Helpline contact phone number." },
+        "supportHours": { "type": "string", "description": "Availability hours shown beside helpline." },
+        "supportNote": { "type": "string", "description": "Short support banner message for students." },
+        "updatedByUid": { "type": "string", "description": "Master Admin Firebase Auth UID." },
+        "updatedByEmail": { "type": "string", "description": "Master Admin email address." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["phoneNumber", "supportHours", "supportNote", "updatedByUid", "updatedByEmail", "createdAt", "updatedAt"]
+    },
+    "GatewayConfig": {
+      "title": "GatewayConfig",
+      "description": "Public Razorpay Key ID and optional HTTPS verification URL published by Master Admin for all student checkouts.",
+      "type": "object",
+      "properties": {
+        "publicKeyId": { "type": "string", "description": "Public Razorpay Key ID (never a secret key)." },
+        "backendBaseUrl": { "type": "string", "description": "Optional public HTTPS verification server base URL." },
+        "serverSecretNote": { "type": "string", "description": "Optional informational note about server-side secret storage." },
+        "updatedByUid": { "type": "string", "description": "Master Admin Firebase Auth UID." },
+        "updatedByEmail": { "type": "string", "description": "Master Admin email address." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["publicKeyId", "backendBaseUrl", "serverSecretNote", "updatedByUid", "updatedByEmail", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer service ticket raised by a student and answered by Staff or Master Admin.",
+      "type": "object",
+      "properties": {
+        "studentUid": { "type": "string", "description": "Firebase Auth UID of the student." },
+        "studentName": { "type": "string", "description": "Student display name." },
+        "studentEmail": { "type": "string", "description": "Student Google email." },
+        "studentPhone": { "type": "string", "description": "Optional student contact phone." },
+        "category": { "type": "string", "description": "Issue category." },
+        "subject": { "type": "string", "description": "Short headline of the support query." },
+        "message": { "type": "string", "description": "Detailed student question or issue." },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "REPLIED", "RESOLVED"],
+          "description": "Ticket lifecycle status."
+        },
+        "replyText": { "type": "string", "description": "Official response from Staff or Admin." },
+        "repliedByName": { "type": "string", "description": "Name of Staff or Admin who replied." },
+        "repliedByRole": { "type": "string", "description": "Role label (Admin or Staff)." },
+        "repliedByEmail": { "type": "string", "description": "Verified email of responder." },
+        "chatMessages": { "type": "array", "description": "Encoded multi-turn chat messages between Student, Staff, and Admin (max 50)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": [
+        "studentUid", "studentName", "studentEmail", "studentPhone", "category",
+        "subject", "message", "status", "replyText", "repliedByName", "repliedByRole",
+        "repliedByEmail", "createdAt", "updatedAt"
+      ]
+    },
+    "StaffSupportTicket": {
+      "title": "StaffSupportTicket",
+      "description": "Admin-synced customer service ticket mirror scoped to active Staff emails.",
+      "type": "object",
+      "properties": {
+        "studentUid": { "type": "string", "description": "Firebase Auth UID of the student." },
+        "studentName": { "type": "string", "description": "Student display name." },
+        "studentEmail": { "type": "string", "description": "Student Google email." },
+        "studentPhone": { "type": "string", "description": "Optional student contact phone." },
+        "category": { "type": "string", "description": "Issue category." },
+        "subject": { "type": "string", "description": "Short headline of the support query." },
+        "message": { "type": "string", "description": "Detailed student question or issue." },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "REPLIED", "RESOLVED"],
+          "description": "Ticket lifecycle status."
+        },
+        "replyText": { "type": "string", "description": "Official response from Staff or Admin." },
+        "repliedByName": { "type": "string", "description": "Name of Staff or Admin who replied." },
+        "repliedByRole": { "type": "string", "description": "Role label (Admin or Staff)." },
+        "repliedByEmail": { "type": "string", "description": "Verified email of responder." },
+        "chatMessages": { "type": "array", "description": "Encoded multi-turn chat messages between Student, Staff, and Admin (max 50)." },
+        "authorizedStaffEmails": { "type": "array", "description": "Lowercase Google emails of active Staff (max 25)." },
+        "syncedByUid": { "type": "string", "description": "Master Admin UID that synced this ticket." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": [
+        "studentUid", "studentName", "studentEmail", "studentPhone", "category",
+        "subject", "message", "status", "replyText", "repliedByName", "repliedByRole",
+        "repliedByEmail", "authorizedStaffEmails", "syncedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "TeacherAccessEmail": {
+      "title": "TeacherAccessEmail",
+      "description": "Lookup document keyed by lowercase verified email of an active Teacher or Teacher+Staff member authorized by Master Admin or a Batch Manager.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Lowercase authorized Teacher Google email." },
+        "role": {
+          "type": "string",
+          "enum": ["TEACHER", "TEACHER_AND_STAFF"],
+          "description": "Active teacher role."
+        },
+        "managedBatchId": { "type": "string", "description": "Optional single batch ID when hired by a Batch Manager." },
+        "syncedByUid": { "type": "string", "description": "Admin or Batch Manager UID who synced this lookup entry." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["email", "role", "syncedByUid", "createdAt", "updatedAt"]
+    },
+    "BatchManagerEmail": {
+      "title": "BatchManagerEmail",
+      "description": "Lookup document keyed by lowercase verified email of an active Batch Manager managing strictly 1 batch.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Lowercase authorized Batch Manager Google email." },
+        "name": { "type": "string", "description": "Batch Manager display name." },
+        "managedBatchId": { "type": "string", "description": "The single batch ID managed by this manager." },
+        "managedBatchTitle": { "type": "string", "description": "Title of the single managed batch." },
+        "syncedByUid": { "type": "string", "description": "Master Admin UID who synced this lookup entry." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["email", "name", "managedBatchId", "managedBatchTitle", "syncedByUid", "createdAt", "updatedAt"]
+    },
+    "BatchTeamAssignment": {
+      "title": "BatchTeamAssignment",
+      "description": "Per-batch Teacher & Staff roster assignment managed by the Batch Manager of that single batch.",
+      "type": "object",
+      "properties": {
+        "batchId": { "type": "string", "description": "Target batch ID." },
+        "batchTitle": { "type": "string", "description": "Target batch title." },
+        "memberId": { "type": "string", "description": "Team member or role grant ID." },
+        "memberName": { "type": "string", "description": "Teacher or Staff member full name." },
+        "memberEmail": { "type": "string", "description": "Lowercase Google email of the Teacher or Staff member." },
+        "memberRole": {
+          "type": "string",
+          "enum": ["TEACHER", "STAFF", "TEACHER_AND_STAFF", "STUDENT_DATA_VIEWER"],
+          "description": "Role inside this batch."
+        },
+        "assignedSubject": { "type": "string", "description": "Subject or operations responsibility inside this batch." },
+        "managerEmail": { "type": "string", "description": "Lowercase Google email of the managing Batch Manager." },
+        "updatedByUid": { "type": "string", "description": "UID of the Batch Manager or Admin." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": [
+        "batchId", "batchTitle", "memberId", "memberName", "memberEmail",
+        "memberRole", "assignedSubject", "managerEmail", "updatedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "BatchNotification": {
+      "title": "BatchNotification",
+      "description": "Notification sent by a Batch Manager exclusively to students enrolled in that single managed batch.",
+      "type": "object",
+      "properties": {
+        "batchId": { "type": "string", "description": "Target batch ID; only students enrolled in this batch see it." },
+        "batchTitle": { "type": "string", "description": "Target batch title." },
+        "title": { "type": "string", "description": "Notification headline." },
+        "message": { "type": "string", "description": "Notification body message." },
+        "category": {
+          "type": "string",
+          "enum": ["CLASS_UPDATE", "TEST_ALERT", "SCHEDULE_CHANGE", "ANNOUNCEMENT"],
+          "description": "Notification category badge."
+        },
+        "senderUid": { "type": "string", "description": "Firebase Auth UID of the Batch Manager." },
+        "senderName": { "type": "string", "description": "Display name of the sender." },
+        "senderEmail": { "type": "string", "description": "Verified lowercase email of the sender." },
+        "senderRole": { "type": "string", "description": "Sender role label (Batch Manager or Master Admin)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when sent." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": [
+        "batchId", "batchTitle", "title", "message", "category",
+        "senderUid", "senderName", "senderEmail", "senderRole", "createdAt", "updatedAt"
+      ]
+    },
+    "CustomQuizItem": {
+      "title": "CustomQuizItem",
+      "description": "Batch-specific or Universal test published by Admin, Staff, or Teacher and synced across all devices.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Test display title." },
+        "subject": { "type": "string", "description": "Primary subject." },
+        "examGoalName": {
+          "type": "string",
+          "enum": ["IIT_JEE", "NEET", "UPSC", "BOARDS_10", "BOARDS_12"],
+          "description": "Exam goal."
+        },
+        "durationMinutes": { "type": "integer", "description": "Timer duration in minutes." },
+        "marksPerCorrect": { "type": "integer", "description": "Positive marks per correct answer." },
+        "negativeMark": { "type": "integer", "description": "Negative marks per wrong answer." },
+        "difficulty": { "type": "string", "description": "Test type badge." },
+        "createdByRole": { "type": "string", "description": "Creator role label." },
+        "universal": { "type": "boolean", "description": "True if Admin/Staff made this an open Universal Test for every student." },
+        "targetBatchId": { "type": "string", "description": "Batch ID required to attempt when universal is false." },
+        "targetBatchTitle": { "type": "string", "description": "Display title of the target batch." },
+        "questionsJson": { "type": "string", "description": "JSON array of MCQ questions, options, correct indices, and explanations." },
+        "createdByUid": { "type": "string", "description": "Firebase Auth UID of the publisher." },
+        "createdByEmail": { "type": "string", "description": "Verified email of the publisher." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": [
+        "title", "subject", "examGoalName", "durationMinutes", "marksPerCorrect", "negativeMark",
+        "difficulty", "createdByRole", "universal", "targetBatchId", "targetBatchTitle",
+        "questionsJson", "createdByUid", "createdByEmail", "createdAt", "updatedAt"
+      ]
+    },
+    "CouponCode": {
+      "title": "CouponCode",
+      "description": "Discount coupon created by Master Admin for a specific batch or all batches.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "Uppercase promo coupon code." },
+        "discountType": {
+          "type": "string",
+          "enum": ["PERCENT", "FLAT_INR"],
+          "description": "Percentage off or flat INR off."
+        },
+        "discountValue": { "type": "integer", "description": "Percentage (1-100) or flat INR discount." },
+        "targetBatchId": { "type": "string", "description": "Specific batch ID or ALL." },
+        "targetBatchTitle": { "type": "string", "description": "Human-readable target batch title." },
+        "active": { "type": "boolean", "description": "Whether the coupon can currently be applied." },
+        "createdByUid": { "type": "string", "description": "Master Admin Firebase Auth UID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": [
+        "code", "discountType", "discountValue", "targetBatchId", "targetBatchTitle",
+        "active", "createdByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "BatchCounter": {
+      "title": "BatchCounter",
+      "description": "Atomic per-batch sequential roll number counter incremented on enrollment.",
+      "type": "object",
+      "properties": {
+        "batchId": { "type": "string", "description": "Batch ID." },
+        "lastRollSeq": { "type": "integer", "description": "Last allocated sequential roll number integer." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["batchId", "lastRollSeq", "updatedAt"]
+    },
+    "BatchStudentRecord": {
+      "title": "BatchStudentRecord",
+      "description": "Per-batch student analytics & roll number document strictly visible to Master Admin, that batch's Batch Manager, and hired STUDENT_DATA_VIEWER employees.",
+      "type": "object",
+      "properties": {
+        "batchId": { "type": "string", "description": "Enrolled batch ID." },
+        "batchTitle": { "type": "string", "description": "Enrolled batch title." },
+        "studentUid": { "type": "string", "description": "Firebase Auth UID of the student." },
+        "email": { "type": "string", "description": "Verified Google email of the student." },
+        "displayName": { "type": "string", "description": "Full name of the student." },
+        "phoneNumber": { "type": "string", "description": "Student phone or WhatsApp number." },
+        "address": { "type": "string", "description": "Student city or postal address." },
+        "examGoal": {
+          "type": "string",
+          "enum": ["IIT_JEE", "NEET", "UPSC", "BOARDS_10", "BOARDS_12"],
+          "description": "Target exam."
+        },
+        "rollNumber": { "type": "string", "description": "Unique roll number allocated for this student in this batch." },
+        "completedLectures": { "type": "integer", "description": "Count of completed lectures." },
+        "totalWatchSeconds": { "type": "integer", "description": "Cumulative lecture watch time in seconds." },
+        "testsAttempted": { "type": "integer", "description": "Total tests attempted." },
+        "latestTestTitle": { "type": "string", "description": "Most recent attempted test title." },
+        "latestTestScore": { "type": "string", "description": "Formatted score of the most recent test." },
+        "totalCorrectAnswers": { "type": "integer", "description": "Cumulative correct MCQ answers." },
+        "totalQuestionsAttempted": { "type": "integer", "description": "Cumulative MCQ questions attempted." },
+        "totalStudyNotes": { "type": "integer", "description": "Total study doubts/notes submitted." },
+        "batchManagerEmail": { "type": "string", "description": "Lowercase verified Google email of the managing Batch Manager (empty if unassigned)." },
+        "authorizedViewerEmails": {
+          "type": "array",
+          "description": "Lowercase Google emails of the Batch Manager and hired STUDENT_DATA_VIEWER employees for this batch (max 30)."
+        },
+        "updatedByUid": { "type": "string", "description": "UID of the student, Batch Manager, or Master Admin who last synced this record." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": [
+        "batchId", "batchTitle", "studentUid", "email", "displayName", "phoneNumber", "address",
+        "examGoal", "rollNumber", "completedLectures", "totalWatchSeconds", "testsAttempted",
+        "latestTestTitle", "latestTestScore", "totalCorrectAnswers", "totalQuestionsAttempted",
+        "totalStudyNotes", "batchManagerEmail", "authorizedViewerEmails", "updatedByUid",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "BatchStudentRestriction": {
+      "title": "BatchStudentRestriction",
+      "description": "Per-batch student removal authorization by Admin and block/unblock state managed by Admin or Batch Manager.",
+      "type": "object",
+      "properties": {
+        "batchId": { "type": "string" },
+        "batchTitle": { "type": "string" },
+        "studentUid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "studentEmail": { "type": "string" },
+        "rollNumber": { "type": "string" },
+        "batchManagerEmail": { "type": "string" },
+        "adminApprovedRemoval": { "type": "boolean" },
+        "adminDirectiveNote": { "type": "string" },
+        "blocked": { "type": "boolean" },
+        "blockedByRole": { "type": "string" },
+        "blockedByEmail": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "batchId", "batchTitle", "studentUid", "studentName", "studentEmail", "rollNumber",
+        "batchManagerEmail", "adminApprovedRemoval", "adminDirectiveNote", "blocked",
+        "blockedByRole", "blockedByEmail", "updatedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "LiveSessionItem": {
+      "title": "LiveSessionItem",
+      "description": "Cloud-synced live class session and recorded class state created by Teachers.",
+      "type": "object",
+      "properties": {
+        "batchId": { "type": "string" },
+        "batchTitle": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "teacherEmail": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "boardNote": { "type": "string" },
+        "boardFormula": { "type": "string" },
+        "status": { "type": "string", "enum": ["LIVE", "ENDED"] },
+        "recordingEnabled": { "type": "boolean" },
+        "recordingPublished": { "type": "boolean" },
+        "startedAtMillis": { "type": "integer" },
+        "endedAtMillis": { "type": "integer" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "batchId", "batchTitle", "teacherId", "teacherName", "teacherEmail", "title", "subject",
+        "boardNote", "boardFormula", "status", "recordingEnabled", "recordingPublished",
+        "startedAtMillis", "endedAtMillis", "updatedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "LiveChatMessageItem": {
+      "title": "LiveChatMessageItem",
+      "description": "Live class chat message or student doubt.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "batchId": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["TEACHER", "STUDENT"] },
+        "message": { "type": "string" },
+        "doubt": { "type": "boolean" },
+        "createdAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "batchId", "senderUid", "senderName", "senderRole", "message", "doubt", "createdAtMillis", "createdAt", "updatedAt"]
+    },
+    "LivePollItem": {
+      "title": "LivePollItem",
+      "description": "Teacher-created live poll inside a live class.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "batchId": { "type": "string" },
+        "batchTitle": { "type": "string" },
+        "question": { "type": "string" },
+        "options": { "type": "array" },
+        "correctOptionIndex": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdByUid": { "type": "string" },
+        "createdByEmail": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "batchId", "batchTitle", "question", "options", "correctOptionIndex", "active", "createdByUid", "createdByEmail", "createdByName", "createdAt", "updatedAt"]
+    },
+    "LivePollVoteItem": {
+      "title": "LivePollVoteItem",
+      "description": "Single student vote for a teacher-created live class poll.",
+      "type": "object",
+      "properties": {
+        "pollId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "batchId": { "type": "string" },
+        "voterUid": { "type": "string" },
+        "voterName": { "type": "string" },
+        "selectedOptionIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pollId", "sessionId", "batchId", "voterUid", "voterName", "selectedOptionIndex", "createdAt", "updatedAt"]
+    },
+    "LiveClassNoteItem": {
+      "title": "LiveClassNoteItem",
+      "description": "Post-live class notes published by Teachers for students in that batch.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "batchId": { "type": "string" },
+        "batchTitle": { "type": "string" },
+        "sessionTitle": { "type": "string" },
+        "subject": { "type": "string" },
+        "noteTitle": { "type": "string" },
+        "noteContent": { "type": "string" },
+        "keyTakeaways": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "teacherEmail": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sessionId", "batchId", "batchTitle", "sessionTitle", "subject", "noteTitle",
+        "noteContent", "keyTakeaways", "teacherId", "teacherName", "teacherEmail",
+        "createdByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "DeletedStudentAccount": {
+      "title": "DeletedStudentAccount",
+      "description": "Student ID deletion record created by Master Admin (GLOBAL) or Batch Manager (BATCH) so active/returning student devices wipe deleted access before syncing.",
+      "type": "object",
+      "properties": {
+        "scope": { "type": "string", "enum": ["GLOBAL", "BATCH"] },
+        "studentUid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "studentEmail": { "type": "string" },
+        "batchId": { "type": "string" },
+        "batchTitle": { "type": "string" },
+        "deletedByRole": { "type": "string", "enum": ["Master Admin", "Batch Manager"] },
+        "deletedByEmail": { "type": "string" },
+        "reason": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "scope", "studentUid", "studentName", "studentEmail",
+        "batchId", "batchTitle", "deletedByRole", "deletedByEmail",
+        "reason", "updatedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "ArchivedBatch": {
+      "title": "ArchivedBatch",
+      "description": "Catalog batch archived/removed by Master Admin so it is hidden across all devices.",
+      "type": "object",
+      "properties": {
+        "batchId": { "type": "string" },
+        "title": { "type": "string" },
+        "archivedByUid": { "type": "string" },
+        "archivedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["batchId", "title", "archivedByUid", "archivedByEmail", "createdAt", "updatedAt"]
+    },
+    "ManagerActivityLog": {
+      "title": "ManagerActivityLog",
+      "description": "Immutable audit log entry recorded whenever a Batch Manager or Master Admin blocks, unblocks, or deletes a student ID.",
+      "type": "object",
+      "properties": {
+        "actionType": { "type": "string", "enum": ["BLOCK_STUDENT", "UNBLOCK_STUDENT", "DELETE_STUDENT"] },
+        "actorRole": { "type": "string", "enum": ["Batch Manager", "Master Admin"] },
+        "actorEmail": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "batchId": { "type": "string" },
+        "batchTitle": { "type": "string" },
+        "studentUid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "studentEmail": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "actionType", "actorRole", "actorEmail", "actorName", "actorUid",
+        "batchId", "batchTitle", "studentUid", "studentName", "studentEmail",
+        "reason", "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Student profile document."
+    },
+    "/users/{userId}/enrollments/{batchId}": {
+      "schema": { "$ref": "#/entities/BatchEnrollment" },
+      "description": "Student batch enrollments."
+    },
+    "/users/{userId}/lectureProgress/{lectureId}": {
+      "schema": { "$ref": "#/entities/LectureProgress" },
+      "description": "Student per-lecture progress and bookmarks."
+    },
+    "/users/{userId}/quizAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Student DPP and Test Series attempts."
+    },
+    "/users/{userId}/studyNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyNote" },
+      "description": "Student personal study notes and doubts."
+    },
+    "/roleGrants/{grantId}": {
+      "schema": { "$ref": "#/entities/RoleGrant" },
+      "description": "Admin-assigned Teacher & Staff email authorizations."
+    },
+    "/studentRecords/{userId}": {
+      "schema": { "$ref": "#/entities/StudentRecord" },
+      "description": "Student contact info, watch time, batches, and test performance directory."
+    },
+    "/staffStudentRecords/{studentId}": {
+      "schema": { "$ref": "#/entities/StaffStudentRecord" },
+      "description": "Staff-scoped student analytics records mirrored by Master Admin."
+    },
+    "/staffAccessEmails/{emailLower}": {
+      "schema": { "$ref": "#/entities/StaffAccessEmail" },
+      "description": "Verified Staff email lookup synced by Master Admin for course/test publishing."
+    },
+    "/teacherAccessEmails/{emailLower}": {
+      "schema": { "$ref": "#/entities/TeacherAccessEmail" },
+      "description": "Verified Teacher email lookup synced by Master Admin or Batch Manager for batch test publishing."
+    },
+    "/batchManagerEmails/{emailLower}": {
+      "schema": { "$ref": "#/entities/BatchManagerEmail" },
+      "description": "Verified Batch Manager email lookup mapping 1 Batch Manager to 1 assigned batch."
+    },
+    "/batchTeamAssignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/BatchTeamAssignment" },
+      "description": "Teacher and Staff assignments strictly scoped to the Batch Manager's single batch."
+    },
+    "/batchNotifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/BatchNotification" },
+      "description": "Batch-targeted notifications sent by the Batch Manager and visible to students enrolled in that batch."
+    },
+    "/batchStudentRestrictions/{restrictionId}": {
+      "schema": { "$ref": "#/entities/BatchStudentRestriction" },
+      "description": "Admin-authorized batch student removals and block/unblock states."
+    },
+    "/liveSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/LiveSessionItem" },
+      "description": "Cloud-synced live classes and recorded statuses."
+    },
+    "/liveChatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/LiveChatMessageItem" },
+      "description": "Live class chat messages and doubts."
+    },
+    "/livePolls/{pollId}": {
+      "schema": { "$ref": "#/entities/LivePollItem" },
+      "description": "Teacher-created live polls during live classes."
+    },
+    "/livePollVotes/{voteId}": {
+      "schema": { "$ref": "#/entities/LivePollVoteItem" },
+      "description": "Per-student live poll votes."
+    },
+    "/liveClassNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/LiveClassNoteItem" },
+      "description": "Post-live class notes uploaded by Teachers."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/CourseItem" },
+      "description": "Courses with cover photos, descriptions, prices, and required Batch Manager metadata."
+    },
+    "/customQuizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/CustomQuizItem" },
+      "description": "Batch-gated and Universal tests published by Admin, Staff, or Teacher."
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/CouponCode" },
+      "description": "Per-batch discount coupon codes managed by Master Admin."
+    },
+    "/appConfig/helpline": {
+      "schema": { "$ref": "#/entities/HelplineConfig" },
+      "description": "Official school helpline phone number and support hours managed by Master Admin."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Customer service support tickets and chat threads raised by students and answered by Staff or Admin."
+    },
+    "/staffSupportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/StaffSupportTicket" },
+      "description": "Staff-scoped mirror of customer service tickets managed by Master Admin and replied to by Staff."
+    },
+    "/batchCounters/{batchId}": {
+      "schema": { "$ref": "#/entities/BatchCounter" },
+      "description": "Atomic sequential roll number counter per batch."
+    },
+    "/batchStudentRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/BatchStudentRecord" },
+      "description": "Per-batch student records scoped to that batch's Batch Manager and STUDENT_DATA_VIEWER employees."
+    },
+    "/deletedStudentAccounts/{deletionId}": {
+      "schema": { "$ref": "#/entities/DeletedStudentAccount" },
+      "description": "Student ID deletion records written by Master Admin (GLOBAL) or Batch Manager (BATCH)."
+    },
+    "/archivedBatches/{batchId}": {
+      "schema": { "$ref": "#/entities/ArchivedBatch" },
+      "description": "Built-in catalog batches removed/archived by Master Admin."
+    },
+    "/managerActivityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ManagerActivityLog" },
+      "description": "Audit logs tracking student blocks, unblocks, and student ID deletions by Batch Managers and Master Admin."
+    }
+  }
+}

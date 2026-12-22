@@ -1,0 +1,6 @@
+{
+  "name": "Kolistefre AI School",
+  "description": "Kolistefre AI School — Learn, Build, Grow. Complete learning platform with Google Sign-In, live classes, recorded lectures, DPPs, payment gateway, and separate Student, Teacher, Staff & Admin portals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

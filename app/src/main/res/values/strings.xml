@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Kolistefre AI School</string>
+    <string name="tagline">Learn \u2022 Build \u2022 Grow \u2022 Future Ready with Knowledge</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_in_subtitle">Sign in with Google to access Kolistefre AI School batches, live classes, recorded lectures, and DPPs.</string>
+    <string name="nav_home">Explore</string>
+    <string name="nav_batches">Batches</string>
+    <string name="nav_tests">Tests</string>
+    <string name="nav_doubts">Notes</string>
+    <string name="nav_profile">Profile</string>
+    <string name="error_generic">Something went wrong. Please try again.</string>
+</resources>

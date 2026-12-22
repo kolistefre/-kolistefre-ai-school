@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="kolistefre_lime">#FF6AE014</color>
+    <color name="kolistefre_green">#FF2E8B00</color>
+    <color name="kolistefre_obsidian">#FF0E150F</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>
