@@ -24,13 +24,30 @@ service cloud.firestore {
 
     function isVerifiedUser() {
       return isSignedIn() &&
+             ('email_verified' in request.auth.token) &&
              request.auth.token.email_verified == true &&
+             ('email' in request.auth.token) &&
              request.auth.token.email is string;
     }
 
     function isMasterAdmin() {
       return isVerifiedUser() &&
              request.auth.token.email.lower() == 'kolistefre54@gmail.com';
+    }
+
+    function isProtectedMasterAdminEmail(email) {
+      return email is string && email.lower() == 'kolistefre54@gmail.com';
+    }
+
+    function isStaffOrManagerEmail(email) {
+      return email is string && email.size() >= 5 && (
+        exists(/databases/$(database)/documents/staffAccessEmails/$(email.lower())) ||
+        exists(/databases/$(database)/documents/batchManagerEmails/$(email.lower()))
+      );
+    }
+
+    function isProtectedRoleCaller() {
+      return isMasterAdmin() || isActiveStaffMember() || isActiveBatchManager();
     }
 
     function isOwner(userId) {
@@ -246,10 +263,9 @@ service cloud.firestore {
                          )
                        );
 
-      allow delete: if isValidEmailDocId(emailLower) && (
-        isMasterAdmin() ||
-        (resource != null && 'managedBatchId' in resource.data && isActiveBatchManagerForBatch(resource.data.managedBatchId))
-      );
+      allow delete: if isValidEmailDocId(emailLower) &&
+                       !isProtectedMasterAdminEmail(emailLower) &&
+                       isMasterAdmin();
     }
 
     match /batchManagerEmails/{emailLower} {
@@ -273,7 +289,9 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'managedBatchId', 'managedBatchTitle', 'syncedByUid', 'updatedAt']);
 
-      allow delete: if isMasterAdmin() && isValidEmailDocId(emailLower);
+      allow delete: if isMasterAdmin() &&
+                       isValidEmailDocId(emailLower) &&
+                       !isProtectedMasterAdminEmail(emailLower);
     }
 
     match /courses/{courseId} {
@@ -485,9 +503,13 @@ service cloud.firestore {
                          )
                        );
 
-      allow delete: if isValidEmailDocId(emailLower) && (
+      allow delete: if isValidEmailDocId(emailLower) &&
+                       !isProtectedMasterAdminEmail(emailLower) && (
         isMasterAdmin() ||
-        (resource != null && 'managedBatchId' in resource.data && isActiveBatchManagerForBatch(resource.data.managedBatchId))
+        (resource != null &&
+         !isStaffOrManagerEmail(emailLower) &&
+         'managedBatchId' in resource.data &&
+         isActiveBatchManagerForBatch(resource.data.managedBatchId))
       );
     }
 
@@ -542,9 +564,13 @@ service cloud.firestore {
                          'managerEmail', 'updatedByUid', 'updatedAt'
                        ]);
 
-      allow delete: if isValidId(assignmentId) && (
+      allow delete: if isValidId(assignmentId) &&
+                       resource != null &&
+                       !isProtectedMasterAdminEmail(resource.data.memberEmail) && (
         isMasterAdmin() ||
-        (resource != null && isActiveBatchManagerForBatch(resource.data.batchId))
+        (!(resource.data.memberRole in ['STAFF', 'TEACHER_AND_STAFF']) &&
+         !isStaffOrManagerEmail(resource.data.memberEmail) &&
+         isActiveBatchManagerForBatch(resource.data.batchId))
       );
     }
 
@@ -790,9 +816,11 @@ service cloud.firestore {
                          )
                        );
 
-      allow delete: if isValidId(ticketId) && (
-        isMasterAdmin() ||
-        (isSignedIn() && resource != null && resource.data.studentUid == request.auth.uid)
+      allow delete: if isValidId(ticketId) &&
+                       resource != null &&
+                       !isProtectedMasterAdminEmail(resource.data.studentEmail) && (
+        (isMasterAdmin() && resource.data.studentUid != request.auth.uid) ||
+        (isSignedIn() && !isProtectedRoleCaller() && resource.data.studentUid == request.auth.uid)
       );
     }
 
@@ -847,7 +875,9 @@ service cloud.firestore {
                          )
                        );
 
-      allow delete: if isMasterAdmin() && isValidId(ticketId);
+      allow delete: if isMasterAdmin() &&
+                       isValidId(ticketId) &&
+                       (resource == null || !isProtectedMasterAdminEmail(resource.data.studentEmail));
     }
 
     match /roleGrants/{grantId} {
@@ -909,11 +939,13 @@ service cloud.firestore {
                          )
                        );
 
-      allow delete: if isValidId(grantId) && (
+      allow delete: if isValidId(grantId) &&
+                       resource != null &&
+                       !isProtectedMasterAdminEmail(resource.data.email) && (
         isMasterAdmin() ||
         (
-          resource != null &&
-          resource.data.role in ['TEACHER', 'STAFF', 'TEACHER_AND_STAFF', 'STUDENT_DATA_VIEWER', 'INACTIVE'] &&
+          resource.data.role in ['TEACHER', 'STUDENT_DATA_VIEWER', 'INACTIVE'] &&
+          !isStaffOrManagerEmail(resource.data.email) &&
           'managedBatchId' in resource.data &&
           isActiveBatchManagerForBatch(resource.data.managedBatchId)
         )
@@ -959,7 +991,12 @@ service cloud.firestore {
                          'updatedAt'
                        ]);
 
-      allow delete: if isValidId(userId) && (isMasterAdmin() || isOwner(userId));
+      allow delete: if isValidId(userId) &&
+                       resource != null &&
+                       !isProtectedMasterAdminEmail(resource.data.email) && (
+        (isMasterAdmin() && userId != request.auth.uid) ||
+        (isOwner(userId) && !isProtectedRoleCaller())
+      );
     }
 
     match /staffStudentRecords/{studentId} {
@@ -1004,7 +1041,10 @@ service cloud.firestore {
                          'authorizedStaffEmails', 'syncedByUid', 'updatedAt'
                        ]);
 
-      allow delete: if isMasterAdmin() && isValidId(studentId);
+      allow delete: if isMasterAdmin() &&
+                       isValidId(studentId) &&
+                       studentId != request.auth.uid &&
+                       (resource == null || !isProtectedMasterAdminEmail(resource.data.email));
     }
 
     function isValidBatchStudentRecord(data, recordId) {
@@ -1134,12 +1174,12 @@ service cloud.firestore {
                          )
                        );
 
-      allow delete: if isValidId(recordId) && (
-        isMasterAdmin() ||
-        (resource != null && (
-          isOwner(resource.data.studentUid) ||
-          isActiveBatchManagerForBatch(resource.data.batchId)
-        ))
+      allow delete: if isValidId(recordId) &&
+                       resource != null &&
+                       !isProtectedMasterAdminEmail(resource.data.email) && (
+        (isMasterAdmin() && resource.data.studentUid != request.auth.uid) ||
+        (isOwner(resource.data.studentUid) && !isProtectedRoleCaller()) ||
+        (!isStaffOrManagerEmail(resource.data.email) && isActiveBatchManagerForBatch(resource.data.batchId))
       );
     }
 
@@ -1231,7 +1271,10 @@ service cloud.firestore {
 
       allow delete: if isValidId(restrictionId) && (
         isMasterAdmin() ||
-        (resource != null && isActiveBatchManagerForBatch(resource.data.batchId))
+        (resource != null &&
+         !isProtectedMasterAdminEmail(resource.data.studentEmail) &&
+         !isStaffOrManagerEmail(resource.data.studentEmail) &&
+         isActiveBatchManagerForBatch(resource.data.batchId))
       );
     }
 
@@ -1461,6 +1504,7 @@ service cloud.firestore {
       return data.scope in ['GLOBAL', 'BATCH'] &&
              data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
              data.studentUid != request.auth.uid &&
+             !isProtectedMasterAdminEmail(data.studentEmail) &&
              data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
              data.studentEmail is string && data.studentEmail.size() <= 160 &&
              data.batchId is string && data.batchId.size() <= 64 &&
@@ -1514,6 +1558,7 @@ service cloud.firestore {
                            incoming().scope == 'BATCH' &&
                            incoming().deletedByRole == 'Batch Manager' &&
                            incoming().deletedByEmail == request.auth.token.email.lower() &&
+                           !isStaffOrManagerEmail(incoming().studentEmail) &&
                            isActiveBatchManagerForBatch(incoming().batchId)
                          )
                        );
@@ -1698,7 +1743,10 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'examGoal', 'updatedAt']);
 
-      allow delete: if (isOwner(userId) || isMasterAdmin()) && isValidId(userId);
+      allow delete: if isValidId(userId) && (
+        (isMasterAdmin() && userId != request.auth.uid) ||
+        (isOwner(userId) && !isProtectedRoleCaller())
+      );
 
       match /enrollments/{batchId} {
         allow get: if (isOwner(userId) || isMasterAdmin() || isActiveBatchManagerForBatch(batchId)) && isValidId(batchId);
@@ -1718,7 +1766,15 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rollNumber', 'updatedAt']);
 
-        allow delete: if (isOwner(userId) || isMasterAdmin() || isActiveBatchManagerForBatch(batchId)) && isValidId(batchId);
+        allow delete: if isValidId(batchId) && (
+          (isMasterAdmin() && userId != request.auth.uid) ||
+          (isOwner(userId) && !isProtectedRoleCaller()) ||
+          (isActiveBatchManagerForBatch(batchId) && (
+            !exists(/databases/$(database)/documents/studentRecords/$(userId)) ||
+            (!isProtectedMasterAdminEmail(get(/databases/$(database)/documents/studentRecords/$(userId)).data.email) &&
+             !isStaffOrManagerEmail(get(/databases/$(database)/documents/studentRecords/$(userId)).data.email))
+          ))
+        );
       }
 
       match /lectureProgress/{lectureId} {
@@ -1740,7 +1796,10 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'bookmarked', 'watchedSeconds', 'updatedAt']);
 
-        allow delete: if (isOwner(userId) || isMasterAdmin()) && isValidId(lectureId);
+        allow delete: if isValidId(lectureId) && (
+          (isMasterAdmin() && userId != request.auth.uid) ||
+          (isOwner(userId) && !isProtectedRoleCaller())
+        );
       }
 
       match /quizAttempts/{attemptId} {
@@ -1754,7 +1813,10 @@ service cloud.firestore {
                          isValidQuizAttempt(incoming(), userId);
 
         allow update: if false;
-        allow delete: if (isOwner(userId) || isMasterAdmin()) && isValidId(attemptId);
+        allow delete: if isValidId(attemptId) && (
+          (isMasterAdmin() && userId != request.auth.uid) ||
+          (isOwner(userId) && !isProtectedRoleCaller())
+        );
       }
 
       match /studyNotes/{noteId} {
@@ -1774,7 +1836,10 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'subject', 'resolved', 'updatedAt']);
 
-        allow delete: if (isOwner(userId) || isMasterAdmin()) && isValidId(noteId);
+        allow delete: if isValidId(noteId) && (
+          (isMasterAdmin() && userId != request.auth.uid) ||
+          (isOwner(userId) && !isProtectedRoleCaller())
+        );
       }
     }
   }

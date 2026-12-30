@@ -854,8 +854,8 @@ class StudentDirectoryRepository(
         if (!isValidDocId(cleanUid)) {
             return Result.failure(IllegalArgumentException("Invalid student ID"))
         }
-        if (cleanUid == user.uid) {
-            return Result.failure(IllegalStateException("Master Admin's own account cannot be deleted here."))
+        if (cleanUid == user.uid || isMasterAdminEmail(studentEmail, true)) {
+            return Result.failure(IllegalStateException("Master Admin's own account can never be deleted."))
         }
         val cleanName = studentName.trim().ifBlank { "Student" }.take(80)
         val cleanEmail = studentEmail.trim().lowercase().take(160)

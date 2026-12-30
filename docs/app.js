@@ -27,6 +27,14 @@ import {
   COPYRIGHT_LINE,
   renderPlainLegalContent,
 } from "./legal-content.js";
+import {
+  renderAdminConsole,
+  renderTeacherStudio,
+  renderStaffDesk,
+  renderBatchManagerPanel,
+  renderStudentDataPanel,
+  bindRolePanelEvents,
+} from "./role-panels.js";
 
 const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.aistudio.vidyawallah.xkqrmp";
 const SUPPORT_EMAIL = "kolistefre54@gmail.com";
@@ -71,12 +79,26 @@ const state = {
   roleLabel: "Student",
   isTeacherOrAdmin: false,
   isMasterAdmin: false,
+  isTeacher: false,
+  isStaff: false,
+  isBatchManager: false,
+  isStudentDataViewer: false,
+  managedBatchId: "",
+  managedBatchTitle: "",
+  adminTab: "overview",
+  teacherTab: "live",
+  staffTab: "tickets",
+  editingCourseId: null,
+  adminStudentSearch: "",
+  draftQuestions: [{ question: "", options: ["", "", "", ""], correctIndex: 0 }],
   route: "explore",
   batchFilter: "ALL",
   batchSearch: "",
   selectedSessionId: null,
   authError: "",
   profile: null,
+  myStudentRecord: null,
+  myDeletedGlobal: null,
   courses: [],
   archivedIds: new Set(),
   enrollments: [],
@@ -85,12 +107,24 @@ const state = {
   liveChatMessages: [],
   livePolls: [],
   livePollVotes: [],
+  allPolls: [],
   liveClassNotes: [],
   batchNotifications: [],
   quizzes: [],
   quizAttempts: [],
   studyNotes: [],
   supportTickets: [],
+  allSupportTickets: [],
+  staffSupportTickets: [],
+  allStudentRecords: [],
+  staffStudentRecords: [],
+  batchStudentRecords: [],
+  batchTeam: [],
+  roleGrants: [],
+  coupons: [],
+  managerLogs: [],
+  deletedAccounts: [],
+  gatewayConfig: null,
   helpline: null,
   feedback: [],
   feedbackLoaded: false,
@@ -109,6 +143,7 @@ const state = {
   legalEditing: null,
   legalSaving: false,
   legalUnsubs: [],
+  roleGrantUnsub: null,
   unsubs: [],
   sessionUnsubs: [],
   activeQuiz: null,
@@ -123,6 +158,13 @@ const els = {
   mainContent: document.getElementById("mainContent"),
   liveBadge: document.getElementById("liveBadge"),
   navList: document.getElementById("navList"),
+  roleNavSection: document.getElementById("roleNavSection"),
+  roleNavList: document.getElementById("roleNavList"),
+  navRoleAdmin: document.getElementById("navRoleAdmin"),
+  navRoleTeacher: document.getElementById("navRoleTeacher"),
+  navRoleStaff: document.getElementById("navRoleStaff"),
+  navRoleManager: document.getElementById("navRoleManager"),
+  navRoleStudentData: document.getElementById("navRoleStudentData"),
   themeToggleBtn: document.getElementById("themeToggleBtn"),
   themeLabel: document.getElementById("themeLabel"),
   themeIcon: document.getElementById("themeIcon"),
@@ -281,6 +323,27 @@ els.navList?.addEventListener("click", (e) => {
   navigate(btn.dataset.route);
 });
 
+els.roleNavList?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-route]");
+  if (!btn) return;
+  navigate(btn.dataset.route);
+});
+
+function syncRoleNavVisibility() {
+  const showAdmin = state.isMasterAdmin;
+  const showTeacher = state.isMasterAdmin || state.isTeacher;
+  const showStaff = state.isMasterAdmin || state.isStaff;
+  const showManager = state.isMasterAdmin || state.isBatchManager;
+  const showViewer = state.isMasterAdmin || state.isStudentDataViewer;
+  const anyRole = showAdmin || showTeacher || showStaff || showManager || showViewer;
+  els.roleNavSection?.classList.toggle("hidden", !anyRole);
+  els.navRoleAdmin?.classList.toggle("hidden", !showAdmin);
+  els.navRoleTeacher?.classList.toggle("hidden", !showTeacher);
+  els.navRoleStaff?.classList.toggle("hidden", !showStaff);
+  els.navRoleManager?.classList.toggle("hidden", !showManager);
+  els.navRoleStudentData?.classList.toggle("hidden", !showViewer);
+}
+
 const HASH_ROUTES = new Set(["feedback", "privacy", "terms"]);
 
 function syncNavHighlight() {
@@ -352,17 +415,51 @@ async function handleSignOut() {
   toast("Signed out");
 }
 
+function resetRoleState() {
+  state.isMasterAdmin = false;
+  state.isTeacherOrAdmin = false;
+  state.isTeacher = false;
+  state.isStaff = false;
+  state.isBatchManager = false;
+  state.isStudentDataViewer = false;
+  state.managedBatchId = "";
+  state.managedBatchTitle = "";
+  state.roleLabel = "Student";
+  state.roleGrants = [];
+  state.allStudentRecords = [];
+  state.allSupportTickets = [];
+  state.staffSupportTickets = [];
+  state.staffStudentRecords = [];
+  state.batchStudentRecords = [];
+  state.batchTeam = [];
+  state.coupons = [];
+  state.managerLogs = [];
+  state.deletedAccounts = [];
+  state.allPolls = [];
+  state.gatewayConfig = null;
+  state.myStudentRecord = null;
+  state.myDeletedGlobal = null;
+  if (state.roleGrantUnsub) {
+    try { state.roleGrantUnsub(); } catch {}
+    state.roleGrantUnsub = null;
+  }
+  syncRoleNavVisibility();
+}
+
 async function detectUserRole(user) {
-  const emailLower = (user.email || "").toLowerCase();
+  resetRoleState();
+  const emailLower = (user.email || "").trim().toLowerCase();
   if (emailLower === MASTER_ADMIN_EMAIL && user.emailVerified) {
     state.isMasterAdmin = true;
     state.isTeacherOrAdmin = true;
+    state.isTeacher = true;
+    state.isStaff = true;
+    state.isBatchManager = true;
+    state.isStudentDataViewer = true;
     state.roleLabel = "Master Admin";
+    syncRoleNavVisibility();
     return;
   }
-  state.isMasterAdmin = false;
-  state.isTeacherOrAdmin = false;
-  state.roleLabel = "Student";
   if (!emailLower || !user.emailVerified) return;
 
   try {
@@ -372,20 +469,59 @@ async function detectUserRole(user) {
       getDoc(doc(db, "batchManagerEmails", emailLower)),
     ]);
     if (mgrSnap.exists()) {
+      const mData = mgrSnap.data() || {};
+      state.isBatchManager = true;
+      state.managedBatchId = String(mData.managedBatchId || "");
+      state.managedBatchTitle = String(mData.managedBatchTitle || "");
       state.roleLabel = "Batch Manager";
     }
     if (teacherSnap.exists() && staffSnap.exists()) {
+      state.isTeacher = true;
+      state.isStaff = true;
+      state.isTeacherOrAdmin = true;
       state.roleLabel = "Teacher & Staff";
-      state.isTeacherOrAdmin = true;
     } else if (teacherSnap.exists()) {
-      state.roleLabel = "Teacher";
+      state.isTeacher = true;
       state.isTeacherOrAdmin = true;
+      if (!state.isBatchManager) state.roleLabel = "Teacher";
     } else if (staffSnap.exists()) {
-      state.roleLabel = "Staff";
+      state.isStaff = true;
+      if (!state.isBatchManager) state.roleLabel = "Staff";
     }
   } catch {
-    // stay Student if role doc unreadable
+    // keep Student fallback if role docs unreadable
   }
+
+  // Also check roleGrants for STUDENT_DATA_VIEWER or managed batch metadata
+  try {
+    const q = query(collection(db, "roleGrants"), where("email", "==", emailLower));
+    state.roleGrantUnsub = onSnapshot(
+      q,
+      (snap) => {
+        snap.docs.forEach((d) => {
+          const g = d.data() || {};
+          if (g.role === "STUDENT_DATA_VIEWER") {
+            state.isStudentDataViewer = true;
+            if (!state.isTeacher && !state.isStaff && !state.isBatchManager) {
+              state.roleLabel = "Student Data Viewer";
+            }
+          }
+          if (g.role === "BATCH_MANAGER" && g.managedBatchId && !state.managedBatchId) {
+            state.isBatchManager = true;
+            state.managedBatchId = String(g.managedBatchId);
+            state.managedBatchTitle = String(g.managedBatchTitle || "");
+            state.roleLabel = "Batch Manager";
+          }
+        });
+        syncRoleNavVisibility();
+        render();
+      },
+      () => {}
+    );
+  } catch {
+    // ignore if listener cannot start
+  }
+  syncRoleNavVisibility();
 }
 
 async function ensureStudentProfile(user) {
@@ -571,6 +707,216 @@ function attachUserListeners(user) {
       render();
     })
     .catch(() => {});
+
+  // Own student directory record & global deletion flag (live 2-way sync with Android)
+  state.unsubs.push(
+    onSnapshot(
+      doc(db, "studentRecords", user.uid),
+      (snap) => {
+        state.myStudentRecord = snap.exists() ? snap.data() : null;
+        render();
+      },
+      () => {}
+    )
+  );
+  state.unsubs.push(
+    onSnapshot(
+      doc(db, "deletedStudentAccounts", `ALL__${user.uid}`),
+      (snap) => {
+        state.myDeletedGlobal = snap.exists() ? snap.data() : null;
+        render();
+      },
+      () => {}
+    )
+  );
+
+  // Role-scoped listeners (strictly matching firestore.rules allow list queries)
+  const emailLower = (user.email || "").trim().toLowerCase();
+
+  if (state.isMasterAdmin) {
+    state.unsubs.push(
+      onSnapshot(collection(db, "roleGrants"), (snap) => {
+        state.roleGrants = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        render();
+      }, () => {})
+    );
+    state.unsubs.push(
+      onSnapshot(collection(db, "studentRecords"), (snap) => {
+        state.allStudentRecords = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        render();
+      }, () => {})
+    );
+    state.unsubs.push(
+      onSnapshot(collection(db, "supportTickets"), (snap) => {
+        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        rows.sort((a, b) => (b.updatedAt?.toMillis?.() || 0) - (a.updatedAt?.toMillis?.() || 0));
+        state.allSupportTickets = rows;
+        render();
+      }, () => {})
+    );
+    state.unsubs.push(
+      onSnapshot(collection(db, "coupons"), (snap) => {
+        state.coupons = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        render();
+      }, () => {})
+    );
+    state.unsubs.push(
+      onSnapshot(collection(db, "managerActivityLogs"), (snap) => {
+        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        rows.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+        state.managerLogs = rows;
+        render();
+      }, () => {})
+    );
+    state.unsubs.push(
+      onSnapshot(collection(db, "deletedStudentAccounts"), (snap) => {
+        state.deletedAccounts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        render();
+      }, () => {})
+    );
+    state.unsubs.push(
+      onSnapshot(collection(db, "batchTeamAssignments"), (snap) => {
+        state.batchTeam = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        render();
+      }, () => {})
+    );
+    state.unsubs.push(
+      onSnapshot(collection(db, "batchStudentRecords"), (snap) => {
+        state.batchStudentRecords = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        render();
+      }, () => {})
+    );
+    getDoc(doc(db, "appConfig", "gateway"))
+      .then((snap) => {
+        state.gatewayConfig = snap.exists() ? snap.data() : null;
+        render();
+      })
+      .catch(() => {});
+  } else {
+    if (state.isStaff && emailLower) {
+      state.unsubs.push(
+        onSnapshot(
+          query(collection(db, "staffSupportTickets"), where("authorizedStaffEmails", "array-contains", emailLower)),
+          (snap) => {
+            const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            rows.sort((a, b) => (b.updatedAt?.toMillis?.() || 0) - (a.updatedAt?.toMillis?.() || 0));
+            state.staffSupportTickets = rows;
+            render();
+          },
+          () => {}
+        )
+      );
+      state.unsubs.push(
+        onSnapshot(
+          query(collection(db, "staffStudentRecords"), where("authorizedStaffEmails", "array-contains", emailLower)),
+          (snap) => {
+            state.staffStudentRecords = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            render();
+          },
+          () => {}
+        )
+      );
+    }
+    if (state.isBatchManager && emailLower) {
+      state.unsubs.push(
+        onSnapshot(
+          query(collection(db, "batchTeamAssignments"), where("managerEmail", "==", emailLower)),
+          (snap) => {
+            state.batchTeam = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            render();
+          },
+          () => {}
+        )
+      );
+      state.unsubs.push(
+        onSnapshot(
+          query(collection(db, "batchStudentRecords"), where("batchManagerEmail", "==", emailLower)),
+          (snap) => {
+            state.batchStudentRecords = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            render();
+          },
+          () => {}
+        )
+      );
+    } else if (state.isStudentDataViewer && emailLower) {
+      state.unsubs.push(
+        onSnapshot(
+          query(collection(db, "batchStudentRecords"), where("authorizedViewerEmails", "array-contains", emailLower)),
+          (snap) => {
+            state.batchStudentRecords = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            render();
+          },
+          () => {}
+        )
+      );
+    }
+  }
+
+  if (state.isMasterAdmin || state.isTeacher) {
+    state.unsubs.push(
+      onSnapshot(collection(db, "livePolls"), (snap) => {
+        state.allPolls = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        render();
+      }, () => {})
+    );
+  }
+}
+
+async function syncMyStudentRecord(overrides = {}) {
+  const user = state.user;
+  if (!user) return;
+  try {
+    const ref = doc(db, "studentRecords", user.uid);
+    const snap = await getDoc(ref);
+    const existing = snap.exists() ? snap.data() : (state.myStudentRecord || {});
+    const displayName = String(overrides.displayName ?? state.profile?.displayName ?? user.displayName ?? existing.displayName ?? "Student").trim().slice(0, 80) || "Student";
+    const phoneNumber = String(overrides.phoneNumber ?? existing.phoneNumber ?? "").trim().slice(0, 24);
+    const address = String(overrides.address ?? existing.address ?? "").trim().slice(0, 240);
+    const examGoal = ["IIT_JEE", "NEET", "UPSC", "BOARDS_10", "BOARDS_12"].includes(overrides.examGoal ?? state.profile?.examGoal)
+      ? (overrides.examGoal ?? state.profile?.examGoal)
+      : "IIT_JEE";
+    const enrolledBatches = state.enrollments.map((e) => String(e.batchTitle || e.batchId || "")).filter(Boolean).slice(0, 10);
+    const enrolledBatchIds = state.enrollments.map((e) => String(e.batchId || "")).filter(Boolean).slice(0, 10);
+    const batchRollNumbers = state.enrollments
+      .filter((e) => e.rollNumber)
+      .map((e) => `${e.batchId}|${e.batchTitle || e.batchId}|${e.rollNumber}`.slice(0, 180))
+      .slice(0, 10);
+    const latestAttempt = state.quizAttempts[0];
+    const totalCorrect = state.quizAttempts.reduce((acc, a) => acc + Number(a.correctCount || 0), 0);
+    const totalQuestions = state.quizAttempts.reduce((acc, a) => acc + Number(a.totalQuestions || 0), 0);
+
+    const payload = {
+      email: String(user.email || "").trim().toLowerCase().slice(0, 160),
+      displayName,
+      phoneNumber,
+      address,
+      examGoal,
+      enrolledBatches,
+      enrolledBatchIds,
+      batchRollNumbers,
+      enrolledBatchCount: Math.min(20, state.enrollments.length),
+      completedLectures: Math.min(10000, Number(existing.completedLectures || 0)),
+      totalWatchSeconds: Math.min(10000000, Number(existing.totalWatchSeconds || 0)),
+      testsAttempted: Math.min(10000, Number(overrides.testsAttempted ?? state.quizAttempts.length)),
+      latestTestTitle: String(overrides.latestTestTitle ?? latestAttempt?.quizTitle ?? existing.latestTestTitle ?? "").slice(0, 120),
+      latestTestScore: String(overrides.latestTestScore ?? (latestAttempt ? `${latestAttempt.score}/${latestAttempt.maxScore}` : (existing.latestTestScore || ""))).slice(0, 60),
+      totalCorrectAnswers: Math.min(1000000, Number(overrides.totalCorrectAnswers ?? totalCorrect)),
+      totalQuestionsAttempted: Math.min(1000000, Number(overrides.totalQuestionsAttempted ?? totalQuestions)),
+      totalStudyNotes: Math.min(10000, Number(overrides.totalStudyNotes ?? state.studyNotes.length)),
+      updatedAt: serverTimestamp(),
+    };
+    if (snap.exists()) {
+      await updateDoc(ref, payload);
+    } else {
+      await setDoc(ref, {
+        userId: user.uid,
+        ...payload,
+        createdAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    console.warn("Student record sync warning:", err);
+  }
 }
 
 function attachPublicFeedbackListener() {
@@ -705,6 +1051,42 @@ function isFreePrice(priceTag) {
 
 // ---------------- Rendering ----------------
 
+function myVisibleNotifications() {
+  const enrolledSet = enrolledIdSet();
+  return state.batchNotifications.filter(
+    (n) => state.isMasterAdmin || state.isStaff || state.isBatchManager || enrolledSet.has(n.batchId)
+  );
+}
+
+function openNotificationsModal() {
+  const items = myVisibleNotifications().slice(0, 30);
+  openModal(`
+    <div class="modal-card" style="max-width:600px;">
+      <div class="modal-head">
+        <h3 style="margin:0;font-size:20px;font-weight:800;">Notifications (${items.length})</h3>
+        <button class="modal-close" type="button" id="closeModalBtn" aria-label="Close">&times;</button>
+      </div>
+      ${items.length === 0 ? `
+        <div class="empty" style="padding:26px;">
+          <div class="empty-icon">&#128276;</div>
+          <h4>No announcements yet</h4>
+          <p>Class updates, test alerts, and schedule notices for your enrolled batches appear here.</p>
+        </div>
+      ` : items.map((n) => `
+        <div class="alert" style="margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:4px;">
+            <strong>${esc(n.title)}</strong>
+            <span class="badge ok">${esc(n.category || "NOTICE")}</span>
+          </div>
+          <div class="row-sub" style="margin-bottom:6px;">${esc(n.batchTitle || "Batch")} &bull; ${esc(formatDate(n.createdAt))}</div>
+          <div style="white-space:pre-wrap;">${esc(n.message || "")}</div>
+        </div>
+      `).join("")}
+    </div>
+  `);
+  document.getElementById("closeModalBtn")?.addEventListener("click", closeModal);
+}
+
 function renderTopbar() {
   const titleMap = {
     explore: "Explore",
@@ -716,6 +1098,11 @@ function renderTopbar() {
     privacy: "Privacy Policy",
     terms: "Terms & Conditions",
     profile: "Profile & Support",
+    admin: "Master Admin Console",
+    teacher: "Teacher Studio",
+    staff: "Staff Desk",
+    manager: "Batch Manager Console",
+    studentdata: "Student Data Viewer",
   };
   if (HASH_ROUTES.has(state.route)) {
     els.pageTitle.textContent = titleMap[state.route] || "Explore";
@@ -735,7 +1122,12 @@ function renderTopbar() {
   const displayName = state.profile?.displayName || state.user.displayName || state.user.email || "Student";
   const initial = displayName.trim().charAt(0).toUpperCase() || "S";
   const photo = safeUrl(state.user.photoURL);
+  const notifCount = myVisibleNotifications().length;
   els.topbarRight.innerHTML = `
+    <button class="notif-btn" type="button" id="notifBellBtn" aria-label="Notifications">
+      &#128276;
+      ${notifCount > 0 ? `<span class="notif-dot">${notifCount > 99 ? "99+" : notifCount}</span>` : ""}
+    </button>
     <span class="badge neutral">${esc(state.roleLabel)}</span>
     <button class="user-pill" type="button" id="topbarProfileBtn">
       ${photo ? `<img class="avatar" src="${esc(photo)}" alt="" referrerpolicy="no-referrer" />` : `<span class="avatar">${esc(initial)}</span>`}
@@ -743,6 +1135,7 @@ function renderTopbar() {
     </button>
   `;
   document.getElementById("topbarProfileBtn")?.addEventListener("click", () => navigate("profile"));
+  document.getElementById("notifBellBtn")?.addEventListener("click", openNotificationsModal);
 }
 
 function renderAuthScreen() {
@@ -1087,6 +1480,7 @@ function renderLive() {
                     ${isTeacher ? `<span class="badge ok">Teacher</span>` : ""}
                     ${m.doubt ? `<span class="badge live">Doubt</span>` : ""}
                     <span style="margin-left:auto;font-weight:500;color:var(--ink-muted);">${esc(formatTime(m.createdAtMillis))}</span>
+                    ${state.isMasterAdmin ? `<button class="btn btn-outline btn-sm" style="padding:2px 7px;font-size:11px;color:var(--danger);" type="button" data-delete-chat="${esc(m.id)}" aria-label="Delete message">&times;</button>` : ""}
                   </div>
                   <div>${esc(m.message)}</div>
                 </div>
@@ -1338,9 +1732,18 @@ function renderProfile() {
   const displayName = state.profile?.displayName || state.user.displayName || "Student";
   const initial = displayName.trim().charAt(0).toUpperCase() || "S";
   const goal = state.profile?.examGoal || "IIT_JEE";
+  const phoneNumber = state.myStudentRecord?.phoneNumber || "";
+  const address = state.myStudentRecord?.address || "";
   const photo = safeUrl(state.user.photoURL);
+  const isProtectedRole = state.isMasterAdmin || state.isStaff || state.isBatchManager;
 
   return `
+    ${state.myDeletedGlobal && !isProtectedRole ? `
+      <div class="alert error" style="margin-bottom:18px;">
+        <strong>Account Flagged as Deleted:</strong> ${esc(state.myDeletedGlobal.reason || "Your student ID was marked deleted by Master Admin.")}
+      </div>
+    ` : ""}
+
     <div class="grid-2" style="align-items:start;">
       <div class="card">
         <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px;">
@@ -1351,6 +1754,7 @@ function renderProfile() {
             <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
               <span class="badge ok">${esc(state.roleLabel)}</span>
               <span class="badge neutral">${esc(examLabel(goal))}</span>
+              ${isProtectedRole ? `<span class="badge zoom">Protected Account</span>` : ""}
             </div>
           </div>
         </div>
@@ -1360,19 +1764,43 @@ function renderProfile() {
             <label for="profileName">Display Name</label>
             <input class="input" id="profileName" type="text" maxlength="78" value="${esc(displayName)}" required />
           </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="profilePhone">Phone Number (Synced with App)</label>
+              <input class="input" id="profilePhone" type="tel" maxlength="24" value="${esc(phoneNumber)}" placeholder="+91 9876543210" />
+            </div>
+            <div class="field">
+              <label for="profileGoal">Exam Target Preference</label>
+              <select class="select" id="profileGoal">
+                ${EXAM_GOALS.filter((g) => g.key !== "ALL")
+                  .map((g) => `<option value="${g.key}" ${g.key === goal ? "selected" : ""}>${esc(g.label)}</option>`)
+                  .join("")}
+              </select>
+            </div>
+          </div>
           <div class="field">
-            <label for="profileGoal">Exam Target Preference</label>
-            <select class="select" id="profileGoal">
-              ${EXAM_GOALS.filter((g) => g.key !== "ALL")
-                .map((g) => `<option value="${g.key}" ${g.key === goal ? "selected" : ""}>${esc(g.label)}</option>`)
-                .join("")}
-            </select>
+            <label for="profileAddress">Address / City</label>
+            <input class="input" id="profileAddress" type="text" maxlength="240" value="${esc(address)}" placeholder="City, State" />
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
-            <button class="btn btn-primary" type="submit">Save Profile</button>
+            <button class="btn btn-primary" type="submit">Save Profile &amp; Sync</button>
             <button class="btn btn-outline" type="button" id="signOutBtn">Sign Out</button>
           </div>
         </form>
+
+        ${state.enrollments.length > 0 ? `
+          <div style="margin-top:18px;border-top:1px solid var(--outline-soft);padding-top:14px;">
+            <h4 style="margin:0 0 8px;font-size:14px;">My Enrolled Batches &amp; Roll Numbers</h4>
+            ${state.enrollments.map((en) => `
+              <div class="row-item" style="padding:10px 12px;">
+                <div class="row-item-main">
+                  <div class="row-title" style="font-size:13.5px;">${esc(en.batchTitle || en.batchId)}</div>
+                </div>
+                ${en.rollNumber ? `<span class="badge neutral">Roll: ${esc(en.rollNumber)}</span>` : `<span class="badge ok">${esc(en.status || "ACTIVE")}</span>`}
+              </div>
+            `).join("")}
+          </div>
+        ` : ""}
       </div>
 
       <div class="card">
@@ -1382,7 +1810,16 @@ function renderProfile() {
           <a class="btn btn-secondary" href="${PLAY_STORE_URL}" target="_blank" rel="noopener noreferrer">&#9654; Open Android App on Google Play</a>
           <button class="btn btn-outline" type="button" data-nav="privacy">&#128274; Privacy Policy ${state.isMasterAdmin ? "(Edit)" : ""}</button>
           <button class="btn btn-outline" type="button" data-nav="terms">&#128196; Terms &amp; Conditions ${state.isMasterAdmin ? "(Edit)" : ""}</button>
-          <a class="btn btn-outline" style="color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,transparent);" href="./delete-account.html">&#128465; Delete Account &amp; Data</a>
+          ${isProtectedRole ? `
+            <div class="alert info" style="margin-bottom:0;">
+              <strong>&#128737; Protected ${esc(state.roleLabel)} Data:</strong>
+              ${state.isMasterAdmin
+                ? "Master Admin data is permanently protected and can never be deleted."
+                : "Staff & Batch Manager data cannot be deleted unless explicitly approved by Master Admin."}
+            </div>
+          ` : `
+            <a class="btn btn-outline" style="color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,transparent);" href="./delete-account.html">&#128465; Delete Account &amp; Data</a>
+          `}
           <a class="btn btn-outline" href="mailto:${SUPPORT_EMAIL}">&#9993; Email Support (${SUPPORT_EMAIL})</a>
         </div>
 
@@ -1828,6 +2265,7 @@ function openCourseModal(courseId) {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      await syncMyStudentRecord();
       toast(`Enrolled in ${course.title}!`);
       closeModal();
     } catch (err) {
@@ -1972,6 +2410,11 @@ function renderQuizModal() {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      await syncMyStudentRecord({
+        testsAttempted: state.quizAttempts.length + 1,
+        latestTestTitle: String(quiz.title || "Test").slice(0, 120),
+        latestTestScore: `${clampedScore}/${maxScore}`,
+      });
       toast("Test submitted & synced!");
     } catch (err) {
       toast(err?.message || "Scored locally, could not sync attempt.");
@@ -2089,6 +2532,7 @@ function bindDynamicEvents() {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      await syncMyStudentRecord({ totalStudyNotes: state.studyNotes.length + 1 });
       toast("Note saved!");
     } catch (err) {
       toast(err?.message || "Could not save note.");
@@ -2110,10 +2554,23 @@ function bindDynamicEvents() {
     });
   });
 
+  document.querySelectorAll("[data-delete-chat]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (!state.isMasterAdmin) return;
+      try {
+        await deleteDoc(doc(db, "liveChatMessages", btn.dataset.deleteChat));
+        toast("Chat message deleted.");
+      } catch (err) {
+        toast(err?.message || "Could not delete chat message.");
+      }
+    });
+  });
+
   document.querySelectorAll("[data-delete-note]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       try {
         await deleteDoc(doc(db, "users", state.user.uid, "studyNotes", btn.dataset.deleteNote));
+        await syncMyStudentRecord({ totalStudyNotes: Math.max(0, state.studyNotes.length - 1) });
         toast("Note deleted");
       } catch (err) {
         toast(err?.message || "Could not delete note.");
@@ -2125,6 +2582,8 @@ function bindDynamicEvents() {
     e.preventDefault();
     const displayName = document.getElementById("profileName").value.trim();
     const examGoal = document.getElementById("profileGoal").value;
+    const phoneNumber = (document.getElementById("profilePhone")?.value || "").trim().slice(0, 24);
+    const address = (document.getElementById("profileAddress")?.value || "").trim().slice(0, 240);
     if (!displayName) return;
     try {
       await updateDoc(doc(db, "users", state.user.uid), {
@@ -2132,7 +2591,8 @@ function bindDynamicEvents() {
         examGoal,
         updatedAt: serverTimestamp(),
       });
-      toast("Profile updated!");
+      await syncMyStudentRecord({ displayName, examGoal, phoneNumber, address });
+      toast("Profile updated & synced!");
     } catch (err) {
       toast(err?.message || "Could not update profile.");
     }
@@ -2254,6 +2714,9 @@ function bindDynamicEvents() {
 
   bindFeedbackListEvents();
   bindLegalEvents();
+  if (state.user) {
+    bindRolePanelEvents({ db, state, esc, formatDate, toast, render, openModal, closeModal, selectSession, navigate });
+  }
 }
 
 // ---------------- Public Legal Pages (Privacy Policy & Terms) ----------------
@@ -2488,6 +2951,7 @@ function render() {
     return;
   }
 
+  const rpCtx = { db, state, esc, formatDate, toast, render, openModal, closeModal, selectSession, navigate };
   let html = "";
   switch (state.route) {
     case "batches":
@@ -2504,6 +2968,21 @@ function render() {
       break;
     case "profile":
       html = renderProfile();
+      break;
+    case "admin":
+      html = state.isMasterAdmin ? renderAdminConsole(rpCtx) : `<div class="alert error">Master Admin access required.</div>`;
+      break;
+    case "teacher":
+      html = (state.isMasterAdmin || state.isTeacher) ? renderTeacherStudio(rpCtx) : `<div class="alert error">Teacher access required.</div>`;
+      break;
+    case "staff":
+      html = (state.isMasterAdmin || state.isStaff) ? renderStaffDesk(rpCtx) : `<div class="alert error">Staff access required.</div>`;
+      break;
+    case "manager":
+      html = (state.isMasterAdmin || state.isBatchManager) ? renderBatchManagerPanel(rpCtx) : `<div class="alert error">Batch Manager access required.</div>`;
+      break;
+    case "studentdata":
+      html = (state.isMasterAdmin || state.isStudentDataViewer) ? renderStudentDataPanel(rpCtx) : `<div class="alert error">Student Data Viewer access required.</div>`;
       break;
     default:
       html = renderExplore();
@@ -2545,9 +3024,7 @@ onAuthStateChanged(auth, async (user) => {
   state.user = user;
   if (!user) {
     state.profile = null;
-    state.roleLabel = "Student";
-    state.isTeacherOrAdmin = false;
-    state.isMasterAdmin = false;
+    resetRoleState();
     state.legalEditing = null;
     clearUnsubs(state.sessionUnsubs);
     clearUnsubs(state.unsubs);

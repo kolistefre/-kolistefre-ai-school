@@ -1314,7 +1314,12 @@ private fun VidyaMainScaffold(
                                             }
                                         },
                                         onSignOut = onSignOut,
-                                        onDeleteAccount = if (resolvedAccess !is ResolvedAppAccess.Admin) {
+                                        onDeleteAccount = if (
+                                            resolvedAccess !is ResolvedAppAccess.Admin &&
+                                            resolvedAccess !is ResolvedAppAccess.StaffOnly &&
+                                            resolvedAccess !is ResolvedAppAccess.TeacherAndStaff &&
+                                            resolvedAccess !is ResolvedAppAccess.BatchManagerOnly
+                                        ) {
                                             { viewModel.deleteMyAccountAndData(onDeleted = onSignOut) }
                                         } else null,
                                         isDeletingAccount = isDeletingAccount

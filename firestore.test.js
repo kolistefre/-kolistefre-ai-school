@@ -3055,4 +3055,195 @@ test("LegalPages: public get, no list, Master Admin create/update only, no delet
   await assertFails(adminDb.collection("legalPages").doc("privacyPolicy").delete());
 });
 
+test("Protected Data: Master Admin data can never be deleted; Staff and Batch Manager data only deletable by Master Admin", async () => {
+  const adminUid = "master_admin_uid";
+  const staffUid = "staff_uid_prot";
+  const bmUid = "bm_uid_prot";
+  const created = new Date(Date.now() - 10000);
 
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("staffAccessEmails").doc("staff.prot@gmail.com").set({
+      email: "staff.prot@gmail.com",
+      role: "STAFF",
+      managedBatchId: "b_prot",
+      syncedByUid: adminUid,
+      createdAt: created,
+      updatedAt: created,
+    });
+    await db.collection("batchManagerEmails").doc("bm.prot@gmail.com").set({
+      email: "bm.prot@gmail.com",
+      name: "BM Prot",
+      managedBatchId: "b_prot",
+      managedBatchTitle: "Protected Batch",
+      syncedByUid: adminUid,
+      createdAt: created,
+      updatedAt: created,
+    });
+    await db.collection("roleGrants").doc("rg_staff_prot").set({
+      email: "staff.prot@gmail.com",
+      name: "Staff Prot",
+      subjectOrDept: "Support",
+      role: "STAFF",
+      grantedByUid: adminUid,
+      managedBatchId: "b_prot",
+      managedBatchTitle: "Protected Batch",
+      createdAt: created,
+      updatedAt: created,
+    });
+    await db.collection("batchTeamAssignments").doc("b_prot__staff").set({
+      batchId: "b_prot",
+      batchTitle: "Protected Batch",
+      memberId: "rg_staff_prot",
+      memberName: "Staff Prot",
+      memberEmail: "staff.prot@gmail.com",
+      memberRole: "STAFF",
+      assignedSubject: "Support",
+      managerEmail: "bm.prot@gmail.com",
+      updatedByUid: adminUid,
+      createdAt: created,
+      updatedAt: created,
+    });
+
+    for (const [uid, email, name] of [
+      [adminUid, "kolistefre54@gmail.com", "Master Admin"],
+      [staffUid, "staff.prot@gmail.com", "Staff Prot"],
+      [bmUid, "bm.prot@gmail.com", "BM Prot"],
+    ]) {
+      await db.collection("users").doc(uid).set({
+        userId: uid,
+        displayName: name,
+        examGoal: "IIT_JEE",
+        createdAt: created,
+        updatedAt: created,
+      });
+      await db.collection("users").doc(uid).collection("enrollments").doc("b_prot").set({
+        userId: uid,
+        batchId: "b_prot",
+        batchTitle: "Protected Batch",
+        examCategory: "IIT_JEE",
+        status: "ACTIVE",
+        createdAt: created,
+        updatedAt: created,
+      });
+      await db.collection("studentRecords").doc(uid).set({
+        userId: uid,
+        email,
+        displayName: name,
+        phoneNumber: "",
+        address: "",
+        examGoal: "IIT_JEE",
+        enrolledBatches: ["Protected Batch"],
+        enrolledBatchCount: 1,
+        completedLectures: 0,
+        totalWatchSeconds: 0,
+        testsAttempted: 0,
+        latestTestTitle: "",
+        latestTestScore: "",
+        totalCorrectAnswers: 0,
+        totalQuestionsAttempted: 0,
+        totalStudyNotes: 0,
+        createdAt: created,
+        updatedAt: created,
+      });
+      await db.collection("batchStudentRecords").doc(`b_prot__${uid}`).set({
+        batchId: "b_prot",
+        batchTitle: "Protected Batch",
+        studentUid: uid,
+        email,
+        displayName: name,
+        phoneNumber: "",
+        address: "",
+        examGoal: "IIT_JEE",
+        rollNumber: "KS-1",
+        completedLectures: 0,
+        totalWatchSeconds: 0,
+        testsAttempted: 0,
+        latestTestTitle: "",
+        latestTestScore: "",
+        totalCorrectAnswers: 0,
+        totalQuestionsAttempted: 0,
+        totalStudyNotes: 0,
+        batchManagerEmail: "bm.prot@gmail.com",
+        authorizedViewerEmails: ["bm.prot@gmail.com"],
+        updatedByUid: adminUid,
+        createdAt: created,
+        updatedAt: created,
+      });
+    }
+  });
+
+  const adminDb = testEnv.authenticatedContext(adminUid, {
+    email: "kolistefre54@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const staffDb = testEnv.authenticatedContext(staffUid, {
+    email: "staff.prot@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const bmDb = testEnv.authenticatedContext(bmUid, {
+    email: "bm.prot@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  // Master Admin data can NEVER be deleted (even by self or BM)
+  await assertFails(adminDb.collection("users").doc(adminUid).delete());
+  await assertFails(adminDb.collection("users").doc(adminUid).collection("enrollments").doc("b_prot").delete());
+  await assertFails(adminDb.collection("studentRecords").doc(adminUid).delete());
+  await assertFails(adminDb.collection("batchStudentRecords").doc(`b_prot__${adminUid}`).delete());
+  await assertFails(bmDb.collection("batchStudentRecords").doc(`b_prot__${adminUid}`).delete());
+  await assertFails(bmDb.collection("users").doc(adminUid).collection("enrollments").doc("b_prot").delete());
+  await assertFails(
+    bmDb.collection("deletedStudentAccounts").doc(`b_prot__${adminUid}`).set({
+      scope: "BATCH",
+      studentUid: adminUid,
+      studentName: "Master Admin",
+      studentEmail: "kolistefre54@gmail.com",
+      batchId: "b_prot",
+      batchTitle: "Protected Batch",
+      deletedByRole: "Batch Manager",
+      deletedByEmail: "bm.prot@gmail.com",
+      reason: "Attempt",
+      updatedByUid: bmUid,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Staff & Batch Manager CANNOT self-delete or be deleted by Batch Manager
+  await assertFails(staffDb.collection("users").doc(staffUid).delete());
+  await assertFails(staffDb.collection("studentRecords").doc(staffUid).delete());
+  await assertFails(bmDb.collection("users").doc(bmUid).delete());
+  await assertFails(bmDb.collection("studentRecords").doc(bmUid).delete());
+  await assertFails(bmDb.collection("staffAccessEmails").doc("staff.prot@gmail.com").delete());
+  await assertFails(bmDb.collection("roleGrants").doc("rg_staff_prot").delete());
+  await assertFails(bmDb.collection("batchTeamAssignments").doc("b_prot__staff").delete());
+  await assertFails(bmDb.collection("batchStudentRecords").doc(`b_prot__${staffUid}`).delete());
+  await assertFails(bmDb.collection("users").doc(staffUid).collection("enrollments").doc("b_prot").delete());
+  await assertFails(
+    bmDb.collection("deletedStudentAccounts").doc(`b_prot__${staffUid}`).set({
+      scope: "BATCH",
+      studentUid: staffUid,
+      studentName: "Staff Prot",
+      studentEmail: "staff.prot@gmail.com",
+      batchId: "b_prot",
+      batchTitle: "Protected Batch",
+      deletedByRole: "Batch Manager",
+      deletedByEmail: "bm.prot@gmail.com",
+      reason: "Attempt",
+      updatedByUid: bmUid,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Master Admin CAN explicitly delete Staff & Batch Manager records
+  await assertSucceeds(adminDb.collection("batchTeamAssignments").doc("b_prot__staff").delete());
+  await assertSucceeds(adminDb.collection("roleGrants").doc("rg_staff_prot").delete());
+  await assertSucceeds(adminDb.collection("staffAccessEmails").doc("staff.prot@gmail.com").delete());
+  await assertSucceeds(adminDb.collection("batchManagerEmails").doc("bm.prot@gmail.com").delete());
+  await assertSucceeds(adminDb.collection("studentRecords").doc(staffUid).delete());
+  await assertSucceeds(adminDb.collection("users").doc(staffUid).delete());
+  await assertSucceeds(adminDb.collection("studentRecords").doc(bmUid).delete());
+  await assertSucceeds(adminDb.collection("users").doc(bmUid).delete());
+});
