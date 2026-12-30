@@ -3,30 +3,119 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kolistefre AI School — App Policies & Support</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f6f8fc; color: #1a1f36; margin: 0; padding: 24px; }
-    .card { max-width: 720px; margin: 24px auto; background: #ffffff; border-radius: 16px; padding: 28px; box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08); }
-    h1 { margin-top: 0; color: #1e293b; font-size: 26px; }
-    p { line-height: 1.6; color: #475569; }
-    .links { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; }
-    a.btn { display: block; padding: 14px 18px; border-radius: 12px; text-decoration: none; font-weight: 600; background: #4f46e5; color: #fff; text-align: center; }
-    a.btn.secondary { background: #eef2ff; color: #3730a3; }
-    .meta { margin-top: 24px; font-size: 13px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 16px; }
-  </style>
+  <title>Kolistefre AI School — Desktop Web Portal</title>
+  <meta name="description" content="Official Kolistefre AI School desktop web portal for batches, Zoom live classes, recorded video and MP3 lectures, study notes, and tests." />
+  <link rel="icon" type="image/png" href="./assets/kolistefre_icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="card">
-    <h1>Kolistefre AI School</h1>
-    <p>Official policy, privacy, and account deletion pages for the Kolistefre AI School Android application.</p>
-    <div class="links">
-      <a class="btn" href="./privacy-policy.html">Privacy Policy</a>
-      <a class="btn secondary" href="./delete-account.html">Delete Account &amp; Data Request</a>
-    </div>
-    <div class="meta">
-      <div><strong>Package Name:</strong> com.aistudio.vidyawallah.xkqrmp</div>
-      <div><strong>Developer Contact:</strong> <a href="mailto:kolistefre54@gmail.com">kolistefre54@gmail.com</a></div>
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+  <div class="app-shell">
+    <!-- Fixed Left Sidebar (Matches Android Bottom Navigation + Pinned Legal URLs) -->
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <img class="brand-icon" src="./assets/kolistefre_icon.png" alt="Kolistefre AI School logo" />
+        <div class="brand-text">
+          <div class="brand-title">Kolistefre AI School</div>
+          <div class="brand-sub">Learn &bull; Build &bull; Grow</div>
+        </div>
+      </div>
+
+      <div class="nav-section-label">Learning Portal</div>
+      <nav class="nav-list" id="navList">
+        <button class="nav-item active" data-route="explore" type="button">
+          <span class="nav-icon" aria-hidden="true">&#127968;</span>
+          <span>Explore</span>
+        </button>
+        <button class="nav-item" data-route="batches" type="button">
+          <span class="nav-icon" aria-hidden="true">&#128218;</span>
+          <span>Batches</span>
+        </button>
+        <button class="nav-item" data-route="live" type="button">
+          <span class="nav-icon" aria-hidden="true">&#128249;</span>
+          <span>Live &amp; Lectures</span>
+          <span class="nav-badge hidden" id="liveBadge">LIVE</span>
+        </button>
+        <button class="nav-item" data-route="tests" type="button">
+          <span class="nav-icon" aria-hidden="true">&#128221;</span>
+          <span>Tests &amp; DPPs</span>
+        </button>
+        <button class="nav-item" data-route="notes" type="button">
+          <span class="nav-icon" aria-hidden="true">&#128214;</span>
+          <span>Notes</span>
+        </button>
+        <button class="nav-item" data-route="feedback" type="button">
+          <span class="nav-icon" aria-hidden="true">&#11088;</span>
+          <span>Feedback</span>
+        </button>
+        <button class="nav-item" data-route="profile" type="button">
+          <span class="nav-icon" aria-hidden="true">&#128100;</span>
+          <span>Profile</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-spacer"></div>
+
+      <!-- Always-visible Play Store, Privacy Policy & Delete Account URLs -->
+      <div class="sidebar-legal">
+        <div class="nav-section-label" style="padding-top: 4px;">App &amp; Policies</div>
+        <a class="legal-link play-link" href="https://play.google.com/store/apps/details?id=com.aistudio.vidyawallah.xkqrmp" target="_blank" rel="noopener noreferrer">
+          <span aria-hidden="true">&#9654;</span>
+          <span>Get Android App</span>
+        </a>
+        <a class="legal-link" href="./privacy-policy.html">
+          <span aria-hidden="true">&#128274;</span>
+          <span>Privacy Policy</span>
+        </a>
+        <a class="legal-link danger-link" href="./delete-account.html">
+          <span aria-hidden="true">&#128465;</span>
+          <span>Delete Account</span>
+        </a>
+        <a class="legal-link" href="mailto:kolistefre54@gmail.com">
+          <span aria-hidden="true">&#9993;</span>
+          <span>Support Email</span>
+        </a>
+        <button class="sidebar-theme-btn" id="themeToggleBtn" type="button">
+          <span id="themeLabel">Dark Mode</span>
+          <span aria-hidden="true" id="themeIcon">&#127769;</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Desktop Workspace -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="menu-btn" id="menuBtn" type="button" aria-label="Toggle menu">&#9776;</button>
+          <h1 class="page-title" id="pageTitle">Explore</h1>
+        </div>
+        <div class="topbar-right" id="topbarRight"></div>
+      </header>
+
+      <main class="content" id="mainContent">
+        <div class="empty">
+          <div class="empty-icon">&#9203;</div>
+          <h4>Loading Kolistefre AI School...</h4>
+          <p>Connecting to your cloud classroom.</p>
+        </div>
+      </main>
+
+      <footer class="page-footer">
+        <div>&copy; 2026 <strong>Kolistefre AI School</strong> &bull; Package: <code>com.aistudio.vidyawallah.xkqrmp</code></div>
+        <div class="page-footer-links">
+          <a href="#feedback" data-nav-footer="feedback">Feedback</a>
+          <a href="./privacy-policy.html">Privacy Policy</a>
+          <a href="./delete-account.html">Delete Account &amp; Data</a>
+          <a href="mailto:kolistefre54@gmail.com">kolistefre54@gmail.com</a>
+        </div>
+      </footer>
     </div>
   </div>
+
+  <div id="modalRoot"></div>
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <script type="module" src="./app.js"></script>
 </body>
 </html>

@@ -1602,6 +1602,48 @@ service cloud.firestore {
       allow delete: if isValidId(logId) && isMasterAdmin();
     }
 
+    function isValidWebsiteFeedback(data) {
+      return data.authorUid is string && data.authorUid == request.auth.uid &&
+             data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+             data.category in [
+               'App Experience',
+               'Live Classes / Zoom',
+               'Courses & Content',
+               'Desktop Website',
+               'Feature Request',
+               'Other'
+             ] &&
+             data.message is string && data.message.size() >= 3 && data.message.size() <= 1000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /websiteFeedback/{feedbackId} {
+      // Public feedback wall: everyone can read all feedback (no private email/phone stored)
+      allow get: if isValidId(feedbackId);
+      allow list: if true;
+
+      // Signed-in users can submit validated feedback (prevents anonymous spam)
+      allow create: if isValidId(feedbackId) &&
+                       isSignedIn() &&
+                       incoming().keys().hasAll([
+                         'authorUid', 'authorName', 'rating', 'category',
+                         'message', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorUid', 'authorName', 'rating', 'category',
+                         'message', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidWebsiteFeedback(incoming());
+
+      allow update: if false;
+
+      // Only Master Admin can delete feedback entries
+      allow delete: if isValidId(feedbackId) && isMasterAdmin();
+    }
+
     match /users/{userId} {
       allow get: if (isOwner(userId) || isMasterAdmin()) && isValidId(userId);
       allow list: if isMasterAdmin();

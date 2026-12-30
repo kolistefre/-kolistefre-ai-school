@@ -2818,3 +2818,136 @@ test("20) /archivedBatches, /managerActivityLogs & Admin cross-collection staff 
   await assertSucceeds(adminDb.collection("batchTeamAssignments").doc("batch_act_1__staffhash1").delete());
   await assertSucceeds(adminDb.collection("staffAccessEmails").doc(staffEmail).delete());
 });
+
+test("WebsiteFeedback: public read, signed-in validated create (no PII), immutable, Master Admin delete only", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com",
+    email_verified: true,
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext("master_admin_uid", {
+    email: "kolistefre54@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  // Valid create by signed-in student succeeds
+  await assertSucceeds(
+    aliceDb.collection("websiteFeedback").doc("fb_alice_1").set({
+      authorUid: ALICE_UID,
+      authorName: "Alice Student",
+      rating: 5,
+      category: "Desktop Website",
+      message: "Really helpful portal for attending live classes on my laptop!",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Everyone (including signed-out users) can read & list all feedback
+  await assertSucceeds(unauthDb.collection("websiteFeedback").doc("fb_alice_1").get());
+  await assertSucceeds(unauthDb.collection("websiteFeedback").get());
+  await assertSucceeds(bobDb.collection("websiteFeedback").get());
+
+  // Signed-out user cannot create feedback
+  await assertFails(
+    unauthDb.collection("websiteFeedback").doc("fb_anon_1").set({
+      authorUid: "anon_uid",
+      authorName: "Anon",
+      rating: 5,
+      category: "Other",
+      message: "Anonymous spam attempt",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Spoofed authorUid rejected
+  await assertFails(
+    bobDb.collection("websiteFeedback").doc("fb_spoof_1").set({
+      authorUid: ALICE_UID,
+      authorName: "Fake Alice",
+      rating: 1,
+      category: "Other",
+      message: "Pretending to be someone else",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Extra PII field (email) rejected
+  await assertFails(
+    bobDb.collection("websiteFeedback").doc("fb_pii_1").set({
+      authorUid: BOB_UID,
+      authorName: "Bob",
+      email: "bob@example.com",
+      rating: 4,
+      category: "App Experience",
+      message: "Accidentally attaching email field",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Invalid rating / message / category rejected
+  await assertFails(
+    bobDb.collection("websiteFeedback").doc("fb_bad_rating").set({
+      authorUid: BOB_UID,
+      authorName: "Bob",
+      rating: 6,
+      category: "App Experience",
+      message: "Invalid rating above 5",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    bobDb.collection("websiteFeedback").doc("fb_short_msg").set({
+      authorUid: BOB_UID,
+      authorName: "Bob",
+      rating: 4,
+      category: "App Experience",
+      message: "ok",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    bobDb.collection("websiteFeedback").doc("fb_bad_cat").set({
+      authorUid: BOB_UID,
+      authorName: "Bob",
+      rating: 4,
+      category: "Unknown Category",
+      message: "Invalid category value",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Immutable: nobody (not even author or admin) can update feedback
+  await assertFails(
+    aliceDb.collection("websiteFeedback").doc("fb_alice_1").update({
+      message: "Edited feedback",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    adminDb.collection("websiteFeedback").doc("fb_alice_1").update({
+      rating: 1,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Non-admin (including author and other users) cannot delete feedback
+  await assertFails(unauthDb.collection("websiteFeedback").doc("fb_alice_1").delete());
+  await assertFails(aliceDb.collection("websiteFeedback").doc("fb_alice_1").delete());
+  await assertFails(bobDb.collection("websiteFeedback").doc("fb_alice_1").delete());
+
+  // Master Admin CAN delete feedback
+  await assertSucceeds(adminDb.collection("websiteFeedback").doc("fb_alice_1").delete());
+});
+

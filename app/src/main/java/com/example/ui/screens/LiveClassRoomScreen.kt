@@ -93,6 +93,7 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.GalleryCloudUploadSection
 import com.example.ui.components.InAppVideoPlayer
 import com.example.ui.components.ZoomLiveClassCard
+import com.example.ui.components.buildZoomMeetingUrl
 import com.example.ui.components.formatDuration
 import com.example.ui.components.isZoomMeetingUrl
 import com.example.ui.components.validateInAppVideoUrl
@@ -817,11 +818,20 @@ fun LiveClassRoomScreen(
                 Button(
                     enabled = !isUploadingMedia,
                     onClick = {
-                        val err = validateInAppVideoUrl(urlInput)
+                        val trimmed = urlInput.trim()
+                        val resolved = if (trimmed.isNotEmpty() && trimmed.all { it.isDigit() || it == ' ' || it == '-' }) {
+                            buildZoomMeetingUrl(trimmed) ?: run {
+                                videoError = "Enter a valid 9–12 digit Zoom Meeting ID or HTTPS URL."
+                                return@Button
+                            }
+                        } else {
+                            trimmed
+                        }
+                        val err = validateInAppVideoUrl(resolved)
                         if (err != null) {
                             videoError = err
                         } else {
-                            onUpdateVideoUrl(urlInput.trim())
+                            onUpdateVideoUrl(resolved)
                             showVideoDialog = false
                         }
                     },
