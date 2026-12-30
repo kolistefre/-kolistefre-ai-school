@@ -4,61 +4,81 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Privacy Policy — Kolistefre AI School</title>
+  <link rel="icon" type="image/png" href="./assets/kolistefre_icon.png" />
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f6f8fc; color: #1a1f36; margin: 0; padding: 24px; line-height: 1.65; }
-    .card { max-width: 780px; margin: 16px auto; background: #ffffff; border-radius: 16px; padding: 32px; box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08); }
+    .card { max-width: 820px; margin: 16px auto; background: #ffffff; border-radius: 16px; padding: 32px; box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08); }
     h1 { margin-top: 0; color: #0f172a; }
     h2 { color: #1e293b; margin-top: 24px; font-size: 19px; }
     ul { padding-left: 20px; color: #334155; }
     p { color: #334155; }
-    .badge { display: inline-block; background: #eef2ff; color: #3730a3; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; margin-bottom: 12px; }
+    .topbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+    .nav-links a { font-size: 13px; font-weight: 600; color: #2e8b00; text-decoration: none; }
+    .nav-links a.danger { color: #dc2626; }
+    .badge { display: inline-block; background: #e5f8d6; color: #1b4d08; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-bottom: 12px; }
+    .meta { color: #475569; font-size: 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 16px; margin-bottom: 20px; }
+    .footer { margin-top: 28px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; color: #64748b; }
+    .edit-link { display: inline-block; padding: 7px 12px; border-radius: 8px; background: #0e150f; color: #f5faf3 !important; font-size: 12.5px; text-decoration: none; font-weight: 600; }
   </style>
 </head>
 <body>
   <div class="card">
-    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px;">
+    <div class="topbar">
       <a href="./index.html" style="font-weight:700;color:#2e8b00;text-decoration:none;">&larr; Back to Kolistefre AI School Portal</a>
-      <a href="./delete-account.html" style="font-size:13px;font-weight:600;color:#dc2626;text-decoration:none;">Delete Account &amp; Data</a>
+      <div class="nav-links">
+        <a href="./terms.html">Terms &amp; Conditions</a>
+        <a href="./index.html#feedback">Feedback</a>
+        <a class="danger" href="./delete-account.html">Delete Account</a>
+        <a class="edit-link" href="./index.html#privacy">Admin Edit</a>
+      </div>
     </div>
-    <span class="badge" style="background:#e5f8d6;color:#1b4d08;">Kolistefre AI School</span>
-    <h1>Privacy Policy</h1>
-    <p><strong>Effective Date:</strong> December 18, 2026<br />
-       <strong>App Package:</strong> com.aistudio.vidyawallah.xkqrmp<br />
-       <strong>Contact Email:</strong> <a href="mailto:kolistefre54@gmail.com">kolistefre54@gmail.com</a></p>
 
-    <h2>1. Information We Collect</h2>
-    <ul>
-      <li><strong>Google Account Information:</strong> Name, email address, and Firebase User ID obtained through Google Sign-In for authentication and role access.</li>
-      <li><strong>Profile &amp; Contact Details (Optional):</strong> Phone number and address entered voluntarily by the student inside their profile.</li>
-      <li><strong>Academic &amp; Learning Activity:</strong> Enrolled batches, assigned Roll Numbers, lecture watch progress, study notes, quiz/test attempts, live class chat messages, live poll responses, and customer support tickets.</li>
-      <li><strong>Payment Records:</strong> Batch purchase order/payment reference IDs processed securely via Razorpay. We do not store card numbers, UPI PINs, or bank passwords on our servers.</li>
-    </ul>
+    <span class="badge">Kolistefre AI School</span>
+    <h1 id="legalTitle">Privacy Policy</h1>
+    <div class="meta">
+      <strong>Effective / Last Updated:</strong> <span id="legalDate">December 18, 2026</span><br />
+      <strong>App Package:</strong> com.aistudio.vidyawallah.xkqrmp<br />
+      <strong>Contact Email:</strong> <a href="mailto:kolistefre54@gmail.com">kolistefre54@gmail.com</a>
+    </div>
 
-    <h2>2. How We Use Information</h2>
-    <ul>
-      <li>To authenticate users securely and provide access to enrolled batches, live classes, tests, and study notes.</li>
-      <li>To assign unique batch Roll Numbers and allow authorized batch teachers/managers to manage classes and support requests.</li>
-      <li>To process course enrollments and verify payments.</li>
-      <li>To send optional batch and class notifications when enabled by the user.</li>
-    </ul>
+    <div id="legalBody"></div>
 
-    <h2>3. App Permissions</h2>
-    <ul>
-      <li><strong>INTERNET:</strong> Required to sign in, sync courses, attend live classes, and process payments.</li>
-      <li><strong>POST_NOTIFICATIONS (Optional):</strong> Used only to alert enrolled students about batch updates and live classes.</li>
-    </ul>
-
-    <h2>4. Third-Party Services</h2>
-    <ul>
-      <li><strong>Google Firebase (Authentication &amp; Cloud Firestore):</strong> Used for secure Google Sign-In and cloud data storage with encrypted transit (HTTPS/TLS).</li>
-      <li><strong>Razorpay:</strong> Used to process paid batch checkouts securely.</li>
-    </ul>
-
-    <h2>5. Account &amp; Data Deletion</h2>
-    <p>Users can permanently delete their account and associated learning data anytime inside the app via <strong>Profile &rarr; Delete Account &amp; Data</strong>, or by submitting a request at our <a href="./delete-account.html">Account Deletion page</a> or emailing <a href="mailto:kolistefre54@gmail.com">kolistefre54@gmail.com</a>.</p>
-
-    <h2>6. Contact Us</h2>
-    <p>For privacy questions or support, email <a href="mailto:kolistefre54@gmail.com">kolistefre54@gmail.com</a>.</p>
+    <div class="footer">
+      <strong>Copyright &copy; 2026 Kolistefre Industries Pvt Ltd.</strong> Owned by <strong>Kolistefre Industries Private Limited</strong>.
+    </div>
   </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+    import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+    import {
+      FIREBASE_CONFIG,
+      FIRESTORE_DATABASE_ID,
+      DEFAULT_PRIVACY_POLICY,
+      renderPlainLegalContent,
+    } from "./legal-content.js";
+
+    const titleEl = document.getElementById("legalTitle");
+    const dateEl = document.getElementById("legalDate");
+    const bodyEl = document.getElementById("legalBody");
+
+    function paint(data) {
+      titleEl.textContent = data.title || DEFAULT_PRIVACY_POLICY.title;
+      dateEl.textContent = data.effectiveDate || DEFAULT_PRIVACY_POLICY.effectiveDate;
+      bodyEl.innerHTML = renderPlainLegalContent(data.content || DEFAULT_PRIVACY_POLICY.content);
+    }
+
+    paint(DEFAULT_PRIVACY_POLICY);
+
+    try {
+      const app = initializeApp(FIREBASE_CONFIG);
+      const db = getFirestore(app, FIRESTORE_DATABASE_ID);
+      const snap = await getDoc(doc(db, "legalPages", "privacyPolicy"));
+      if (snap.exists()) paint(snap.data());
+    } catch {
+      // Fallback stays visible if offline
+    }
+  </script>
 </body>
 </html>

@@ -19,24 +19,21 @@ import {
   where,
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+import {
+  FIRESTORE_DATABASE_ID,
+  FIREBASE_CONFIG,
+  DEFAULT_PRIVACY_POLICY,
+  DEFAULT_TERMS_AND_CONDITIONS,
+  COPYRIGHT_LINE,
+  renderPlainLegalContent,
+} from "./legal-content.js";
 
 const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.aistudio.vidyawallah.xkqrmp";
 const SUPPORT_EMAIL = "kolistefre54@gmail.com";
 const MASTER_ADMIN_EMAIL = "kolistefre54@gmail.com";
 const MAX_BATCHES_PER_STUDENT = 10;
-const FIRESTORE_DATABASE_ID = "ai-studio-android-vidyawal-cacf426d-2663-4d6f-888e-6a5045e8a1b3";
 
-// Public Firebase client configuration synced with app/google-services.json
-const firebaseConfig = {
-  apiKey: "AIzaSyDiG90NxbpdssUja01f1l030Zl6aqhOmoQ",
-  authDomain: "gen-lang-client-0994160272.firebaseapp.com",
-  projectId: "gen-lang-client-0994160272",
-  storageBucket: "gen-lang-client-0994160272.firebasestorage.app",
-  messagingSenderId: "504646933246",
-  appId: "1:504646933246:android:597051a975a301afa8e3af",
-};
-
-const app = initializeApp(firebaseConfig);
+const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
 const db = getFirestore(app, FIRESTORE_DATABASE_ID);
 const googleProvider = new GoogleAuthProvider();
@@ -105,6 +102,13 @@ const state = {
   feedbackAuthorName: "",
   feedbackSubmitting: false,
   feedbackUnsub: null,
+  legalPages: {
+    privacyPolicy: null,
+    termsAndConditions: null,
+  },
+  legalEditing: null,
+  legalSaving: false,
+  legalUnsubs: [],
   unsubs: [],
   sessionUnsubs: [],
   activeQuiz: null,
@@ -277,17 +281,26 @@ els.navList?.addEventListener("click", (e) => {
   navigate(btn.dataset.route);
 });
 
+const HASH_ROUTES = new Set(["feedback", "privacy", "terms"]);
+
 function syncNavHighlight() {
   document.querySelectorAll(".nav-item").forEach((el) => {
     el.classList.toggle("active", el.dataset.route === state.route);
+  });
+  document.querySelectorAll(".sidebar-legal [data-nav-footer]").forEach((el) => {
+    el.style.fontWeight = el.dataset.navFooter === state.route ? "800" : "";
+    el.style.color = el.dataset.navFooter === state.route ? "var(--primary)" : "";
   });
 }
 
 function navigate(route) {
   state.route = route;
-  if (route === "feedback" && window.location.hash !== "#feedback") {
-    history.replaceState(null, "", "#feedback");
-  } else if (route !== "feedback" && window.location.hash === "#feedback") {
+  if (state.legalEditing && route !== "privacy" && route !== "terms") {
+    state.legalEditing = null;
+  }
+  if (HASH_ROUTES.has(route) && window.location.hash !== `#${route}`) {
+    history.replaceState(null, "", `#${route}`);
+  } else if (!HASH_ROUTES.has(route) && HASH_ROUTES.has(window.location.hash.replace(/^#/, ""))) {
     history.replaceState(null, "", window.location.pathname + window.location.search);
   }
   syncNavHighlight();
@@ -598,6 +611,26 @@ function attachPublicFeedbackListener() {
   );
 }
 
+function attachPublicLegalListeners() {
+  if (state.legalUnsubs.length > 0) return;
+  ["privacyPolicy", "termsAndConditions"].forEach((pageId) => {
+    state.legalUnsubs.push(
+      onSnapshot(
+        doc(db, "legalPages", pageId),
+        (snap) => {
+          state.legalPages[pageId] = snap.exists() ? snap.data() : null;
+          const activeRoute = pageId === "privacyPolicy" ? "privacy" : "terms";
+          // Avoid overwriting Admin's in-progress draft inside the editor
+          if (state.route === activeRoute && state.legalEditing !== pageId) {
+            render();
+          }
+        },
+        () => {}
+      )
+    );
+  });
+}
+
 function selectSession(sessionId, shouldRender = true) {
   if (state.selectedSessionId === sessionId && state.sessionUnsubs.length > 0) {
     if (shouldRender) render();
@@ -680,10 +713,12 @@ function renderTopbar() {
     tests: "Tests & DPPs",
     notes: "Study Notes",
     feedback: "Feedback & Reviews",
+    privacy: "Privacy Policy",
+    terms: "Terms & Conditions",
     profile: "Profile & Support",
   };
-  if (state.route === "feedback") {
-    els.pageTitle.textContent = titleMap.feedback;
+  if (HASH_ROUTES.has(state.route)) {
+    els.pageTitle.textContent = titleMap[state.route] || "Explore";
   } else {
     els.pageTitle.textContent = state.user ? (titleMap[state.route] || "Explore") : "Welcome";
   }
@@ -748,7 +783,8 @@ function renderAuthScreen() {
 
         <div class="auth-links">
           <button class="btn btn-outline btn-sm" type="button" data-nav="feedback">&#11088; Read &amp; Give Feedback</button>
-          <a class="btn btn-outline btn-sm" href="./privacy-policy.html">&#128274; Privacy Policy</a>
+          <button class="btn btn-outline btn-sm" type="button" data-nav="privacy">&#128274; Privacy Policy</button>
+          <button class="btn btn-outline btn-sm" type="button" data-nav="terms">&#128196; Terms &amp; Conditions</button>
           <a class="btn btn-outline btn-sm" style="color:var(--danger);" href="./delete-account.html">&#128465; Delete Account</a>
           <a class="btn btn-outline btn-sm" href="mailto:${SUPPORT_EMAIL}">&#9993; Support</a>
         </div>
@@ -1344,7 +1380,8 @@ function renderProfile() {
         <p class="card-sub" style="margin-bottom:14px;">Official Kolistefre AI School links and privacy controls.</p>
         <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:18px;">
           <a class="btn btn-secondary" href="${PLAY_STORE_URL}" target="_blank" rel="noopener noreferrer">&#9654; Open Android App on Google Play</a>
-          <a class="btn btn-outline" href="./privacy-policy.html">&#128274; Privacy Policy</a>
+          <button class="btn btn-outline" type="button" data-nav="privacy">&#128274; Privacy Policy ${state.isMasterAdmin ? "(Edit)" : ""}</button>
+          <button class="btn btn-outline" type="button" data-nav="terms">&#128196; Terms &amp; Conditions ${state.isMasterAdmin ? "(Edit)" : ""}</button>
           <a class="btn btn-outline" style="color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,transparent);" href="./delete-account.html">&#128465; Delete Account &amp; Data</a>
           <a class="btn btn-outline" href="mailto:${SUPPORT_EMAIL}">&#9993; Email Support (${SUPPORT_EMAIL})</a>
         </div>
@@ -2216,6 +2253,203 @@ function bindDynamicEvents() {
   });
 
   bindFeedbackListEvents();
+  bindLegalEvents();
+}
+
+// ---------------- Public Legal Pages (Privacy Policy & Terms) ----------------
+
+function getLegalDocData(pageId) {
+  const defaults = pageId === "privacyPolicy" ? DEFAULT_PRIVACY_POLICY : DEFAULT_TERMS_AND_CONDITIONS;
+  const live = state.legalPages[pageId];
+  return {
+    existsInDb: Boolean(live),
+    title: live?.title || defaults.title,
+    effectiveDate: live?.effectiveDate || defaults.effectiveDate,
+    content: live?.content || defaults.content,
+    defaults,
+    standaloneFile: pageId === "privacyPolicy" ? "./privacy-policy.html" : "./terms.html",
+    routeKey: pageId === "privacyPolicy" ? "privacy" : "terms",
+  };
+}
+
+function renderLegalPage(pageId) {
+  const info = getLegalDocData(pageId);
+  const isEditing = state.isMasterAdmin && state.legalEditing === pageId;
+
+  if (isEditing) {
+    return `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+          <div>
+            <span class="badge live">Master Admin Editor</span>
+            <h2 style="margin:8px 0 2px;font-size:22px;font-weight:800;">Edit ${esc(info.defaults.title)}</h2>
+            <p class="card-sub">Changes publish live to both this portal and <code>${esc(info.standaloneFile.replace("./", ""))}</code>.</p>
+          </div>
+          <button class="btn btn-outline btn-sm" type="button" id="cancelLegalEditBtn">Cancel</button>
+        </div>
+
+        <form id="legalEditForm" data-legal-page="${esc(pageId)}">
+          <div class="grid-2">
+            <div class="field">
+              <label for="legalTitleInput">Page Title</label>
+              <input class="input" id="legalTitleInput" type="text" maxlength="120" value="${esc(info.title)}" required />
+            </div>
+            <div class="field">
+              <label for="legalDateInput">Effective / Last Updated Date</label>
+              <input class="input" id="legalDateInput" type="text" maxlength="60" value="${esc(info.effectiveDate)}" required />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="legalContentInput">Document Content (Plain text: use <code>## Heading</code> for headings and <code>- item</code> for bullets)</label>
+            <textarea class="textarea legal-editor-area" id="legalContentInput" minlength="10" maxlength="20000" required>${esc(info.content)}</textarea>
+            <div class="char-counter" id="legalCharCount">${info.content.length} / 20000</div>
+          </div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <button class="btn btn-primary" type="submit" id="saveLegalBtn" ${state.legalSaving ? "disabled" : ""}>
+              ${state.legalSaving ? "Publishing..." : "Save & Publish Live"}
+            </button>
+            <button class="btn btn-outline" type="button" id="resetLegalDefaultBtn" data-legal-page="${esc(pageId)}">Load Default Template</button>
+            <button class="btn btn-outline" type="button" id="cancelLegalEditBtn2">Cancel</button>
+          </div>
+        </form>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:16px;">
+        <div>
+          <span class="badge ok">Kolistefre AI School</span>
+          <h2 style="margin:8px 0 6px;font-size:26px;font-weight:800;">${esc(info.title)}</h2>
+          <div class="row-sub">
+            <strong>Effective / Last Updated:</strong> ${esc(info.effectiveDate)} &bull;
+            <strong>Contact:</strong> <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <a class="btn btn-outline btn-sm" href="${esc(info.standaloneFile)}" target="_blank" rel="noopener noreferrer">Open Direct URL</a>
+          ${state.isMasterAdmin ? `
+            <button class="btn btn-primary btn-sm" type="button" id="startLegalEditBtn" data-legal-page="${esc(pageId)}">
+              &#9998; Edit ${esc(info.defaults.title)}
+            </button>
+          ` : !state.user ? `
+            <button class="btn btn-outline btn-sm" type="button" id="legalAdminSignInBtn">Admin Sign In</button>
+          ` : ""}
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px;">
+        <button class="chip ${pageId === "privacyPolicy" ? "active" : ""}" type="button" data-nav="privacy">Privacy Policy</button>
+        <button class="chip ${pageId === "termsAndConditions" ? "active" : ""}" type="button" data-nav="terms">Terms &amp; Conditions</button>
+        <a class="chip" href="./delete-account.html" style="text-decoration:none;display:inline-flex;align-items:center;">Delete Account &amp; Data</a>
+      </div>
+
+      <div class="legal-doc-body">
+        ${renderPlainLegalContent(info.content)}
+      </div>
+
+      <div class="alert" style="margin-top:22px;margin-bottom:0;">
+        <strong>${esc(COPYRIGHT_LINE)}</strong><br />
+        <span>App Package: <code>com.aistudio.vidyawallah.xkqrmp</code></span>
+      </div>
+    </div>
+  `;
+}
+
+function bindLegalEvents() {
+  document.getElementById("legalAdminSignInBtn")?.addEventListener("click", handleSignIn);
+
+  document.getElementById("startLegalEditBtn")?.addEventListener("click", (e) => {
+    state.legalEditing = e.currentTarget.dataset.legalPage;
+    render();
+  });
+
+  const cancelEdit = () => {
+    state.legalEditing = null;
+    render();
+  };
+  document.getElementById("cancelLegalEditBtn")?.addEventListener("click", cancelEdit);
+  document.getElementById("cancelLegalEditBtn2")?.addEventListener("click", cancelEdit);
+
+  const contentArea = document.getElementById("legalContentInput");
+  contentArea?.addEventListener("input", () => {
+    const c = document.getElementById("legalCharCount");
+    if (c) c.textContent = `${contentArea.value.length} / 20000`;
+  });
+
+  document.getElementById("resetLegalDefaultBtn")?.addEventListener("click", (e) => {
+    const pageId = e.currentTarget.dataset.legalPage;
+    const defaults = pageId === "privacyPolicy" ? DEFAULT_PRIVACY_POLICY : DEFAULT_TERMS_AND_CONDITIONS;
+    const titleEl = document.getElementById("legalTitleInput");
+    const dateEl = document.getElementById("legalDateInput");
+    const bodyEl = document.getElementById("legalContentInput");
+    const c = document.getElementById("legalCharCount");
+    if (titleEl) titleEl.value = defaults.title;
+    if (dateEl) dateEl.value = defaults.effectiveDate;
+    if (bodyEl) bodyEl.value = defaults.content;
+    if (c) c.textContent = `${defaults.content.length} / 20000`;
+    toast("Default template loaded — click Save & Publish to apply.");
+  });
+
+  document.getElementById("legalEditForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!state.isMasterAdmin || state.legalSaving) return;
+    const pageId = e.currentTarget.dataset.legalPage;
+    const title = (document.getElementById("legalTitleInput")?.value || "").trim().slice(0, 120);
+    const effectiveDate = (document.getElementById("legalDateInput")?.value || "").trim().slice(0, 60);
+    const content = (document.getElementById("legalContentInput")?.value || "").trim();
+
+    if (!title || !effectiveDate || content.length < 10) {
+      toast("Please fill title, date, and at least 10 characters of content.");
+      return;
+    }
+
+    state.legalSaving = true;
+    const saveBtn = document.getElementById("saveLegalBtn");
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Publishing...";
+    }
+
+    try {
+      const ref = doc(db, "legalPages", pageId);
+      const existsInDb = Boolean(state.legalPages[pageId]);
+      const clippedContent = content.slice(0, 20000);
+      if (existsInDb) {
+        await updateDoc(ref, {
+          title,
+          effectiveDate,
+          content: clippedContent,
+          updatedByUid: state.user.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(ref, {
+          title,
+          effectiveDate,
+          content: clippedContent,
+          updatedByUid: state.user.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      state.legalEditing = null;
+      toast("Published live!");
+      render();
+    } catch (err) {
+      toast(err?.message || "Could not publish legal page.");
+    } finally {
+      state.legalSaving = false;
+      const btn = document.getElementById("saveLegalBtn");
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Save & Publish Live";
+      }
+    }
+  });
 }
 
 function render() {
@@ -2223,6 +2457,16 @@ function render() {
 
   if (state.route === "feedback") {
     els.mainContent.innerHTML = renderFeedback();
+    bindDynamicEvents();
+    return;
+  }
+  if (state.route === "privacy") {
+    els.mainContent.innerHTML = renderLegalPage("privacyPolicy");
+    bindDynamicEvents();
+    return;
+  }
+  if (state.route === "terms") {
+    els.mainContent.innerHTML = renderLegalPage("termsAndConditions");
     bindDynamicEvents();
     return;
   }
@@ -2271,8 +2515,9 @@ function render() {
 // ---------------- Boot ----------------
 
 initTheme();
-if (window.location.hash === "#feedback") {
-  state.route = "feedback";
+const initialHash = window.location.hash.replace(/^#/, "");
+if (HASH_ROUTES.has(initialHash)) {
+  state.route = initialHash;
 }
 syncNavHighlight();
 document.querySelectorAll("[data-nav-footer]").forEach((el) => {
@@ -2282,15 +2527,18 @@ document.querySelectorAll("[data-nav-footer]").forEach((el) => {
   });
 });
 window.addEventListener("hashchange", () => {
-  if (window.location.hash === "#feedback" && state.route !== "feedback") {
-    state.route = "feedback";
+  const h = window.location.hash.replace(/^#/, "");
+  if (HASH_ROUTES.has(h) && state.route !== h) {
+    state.route = h;
+    state.legalEditing = null;
     syncNavHighlight();
     render();
   }
 });
 
-// Public feedback wall loads immediately for both signed-in and signed-out visitors
+// Public feedback wall & legal documents load immediately for everyone
 attachPublicFeedbackListener();
+attachPublicLegalListeners();
 
 onAuthStateChanged(auth, async (user) => {
   state.authReady = true;
@@ -2300,6 +2548,7 @@ onAuthStateChanged(auth, async (user) => {
     state.roleLabel = "Student";
     state.isTeacherOrAdmin = false;
     state.isMasterAdmin = false;
+    state.legalEditing = null;
     clearUnsubs(state.sessionUnsubs);
     clearUnsubs(state.unsubs);
     render();

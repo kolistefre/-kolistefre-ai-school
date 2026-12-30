@@ -2951,3 +2951,108 @@ test("WebsiteFeedback: public read, signed-in validated create (no PII), immutab
   await assertSucceeds(adminDb.collection("websiteFeedback").doc("fb_alice_1").delete());
 });
 
+test("LegalPages: public get, no list, Master Admin create/update only, no delete", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const adminUid = "master_admin_uid";
+  const adminDb = testEnv.authenticatedContext(adminUid, {
+    email: "kolistefre54@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const created = new Date(Date.now() - 5000);
+  const updated = new Date(Date.now() - 1000);
+
+  // Public & student cannot create/update legal pages
+  await assertFails(
+    unauthDb.collection("legalPages").doc("privacyPolicy").set({
+      title: "Hacked Privacy",
+      effectiveDate: "Dec 30, 2026",
+      content: "Unauthorized content attempt here.",
+      updatedByUid: "anon",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("legalPages").doc("termsAndConditions").set({
+      title: "Hacked Terms",
+      effectiveDate: "Dec 30, 2026",
+      content: "Unauthorized content attempt here.",
+      updatedByUid: ALICE_UID,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Master Admin can create both privacyPolicy and termsAndConditions
+  await assertSucceeds(
+    adminDb.collection("legalPages").doc("privacyPolicy").set({
+      title: "Privacy Policy",
+      effectiveDate: "December 30, 2026",
+      content: "Official Privacy Policy owned by Kolistefre Industries Private Limited.",
+      updatedByUid: adminUid,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("legalPages").doc("termsAndConditions").set({
+      title: "Terms & Conditions",
+      effectiveDate: "December 30, 2026",
+      content: "Official Terms & Conditions owned by Kolistefre Industries Private Limited.",
+      updatedByUid: adminUid,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Everyone can read exact legal docs, but list is denied
+  await assertSucceeds(unauthDb.collection("legalPages").doc("privacyPolicy").get());
+  await assertSucceeds(unauthDb.collection("legalPages").doc("termsAndConditions").get());
+  await assertSucceeds(aliceDb.collection("legalPages").doc("privacyPolicy").get());
+  await assertFails(unauthDb.collection("legalPages").get());
+
+  // Invalid doc id rejected even for Master Admin
+  await assertFails(
+    adminDb.collection("legalPages").doc("otherDoc").set({
+      title: "Other",
+      effectiveDate: "December 30, 2026",
+      content: "Should not be permitted under legalPages.",
+      updatedByUid: adminUid,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Master Admin can update while preserving createdAt
+  await assertSucceeds(
+    adminDb.collection("legalPages").doc("privacyPolicy").update({
+      title: "Privacy Policy (Updated)",
+      effectiveDate: "December 31, 2026",
+      content: "Updated official Privacy Policy for Kolistefre Industries Private Limited.",
+      updatedByUid: adminUid,
+      updatedAt: updated,
+    })
+  );
+
+  // Student cannot update; createdAt cannot change; nobody can delete
+  await assertFails(
+    aliceDb.collection("legalPages").doc("privacyPolicy").update({
+      content: "Tampered by student account.",
+      updatedByUid: ALICE_UID,
+      updatedAt: updated,
+    })
+  );
+  await assertFails(
+    adminDb.collection("legalPages").doc("privacyPolicy").update({
+      createdAt: updated,
+      updatedAt: updated,
+    })
+  );
+  await assertFails(adminDb.collection("legalPages").doc("privacyPolicy").delete());
+});
+
+

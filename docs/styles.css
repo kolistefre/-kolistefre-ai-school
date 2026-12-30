@@ -1509,3 +1509,38 @@ body.dark .chip.active {
   }
 }
 
+/* Dynamic Legal Documents (Privacy Policy & Terms) */
+.legal-doc-body h2 {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--ink);
+  margin: 22px 0 8px;
+}
+
+.legal-doc-body p {
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--ink-secondary);
+  margin: 0 0 12px;
+}
+
+.legal-doc-body ul {
+  margin: 0 0 14px;
+  padding-left: 22px;
+  color: var(--ink-secondary);
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.legal-doc-body li {
+  margin-bottom: 6px;
+}
+
+.legal-editor-area {
+  min-height: 360px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+

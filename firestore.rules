@@ -699,6 +699,43 @@ service cloud.firestore {
       allow delete: if (configId == 'helpline' || configId == 'gateway') && isMasterAdmin();
     }
 
+    function isValidLegalPage(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.effectiveDate is string && data.effectiveDate.size() >= 1 && data.effectiveDate.size() <= 60 &&
+             data.content is string && data.content.size() >= 10 && data.content.size() <= 20000 &&
+             data.updatedByUid is string && data.updatedByUid == request.auth.uid &&
+             data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /legalPages/{pageId} {
+      // Publicly readable so Google Play & signed-out users can always view Privacy Policy and Terms
+      allow get: if pageId in ['privacyPolicy', 'termsAndConditions'];
+      allow list: if false;
+
+      // Only Master Admin can create or edit Privacy Policy and Terms & Conditions
+      allow create: if pageId in ['privacyPolicy', 'termsAndConditions'] &&
+                       isMasterAdmin() &&
+                       incoming().keys().hasAll([
+                         'title', 'effectiveDate', 'content', 'updatedByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'effectiveDate', 'content', 'updatedByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLegalPage(incoming());
+
+      allow update: if pageId in ['privacyPolicy', 'termsAndConditions'] &&
+                       isMasterAdmin() &&
+                       isValidLegalPage(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'effectiveDate', 'content', 'updatedByUid', 'updatedAt'
+                       ]);
+
+      allow delete: if false;
+    }
+
     match /supportTickets/{ticketId} {
       allow get: if isValidId(ticketId) && (
         isMasterAdmin() ||
